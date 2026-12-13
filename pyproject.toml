@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "forgecode-dsh"
+version = "0.1.0"
+description = "A test-driven Python repair workflow using DeepSeek Harness"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+  "deepseek-harness-sdk==0.2.3a3",
+  "pytest>=8.4,<10",
+]
+
+[project.scripts]
+forgecode-dsh = "forgecode_dsh.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/forgecode_dsh"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: launches the real dsh runtime with a local model endpoint"]
+
+[tool.ruff]
+line-length = 100

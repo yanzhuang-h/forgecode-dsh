@@ -1,0 +1,92 @@
+{
+  "budget": 1500,
+  "noise_lines": 50000,
+  "positions": [
+    0,
+    25000,
+    49200,
+    50000
+  ],
+  "cases": [
+    {
+      "strategy": "head_tail",
+      "live_lines": 0,
+      "captured_lines": 50000,
+      "hit": true,
+      "missing": [],
+      "estimated_tokens": 1500
+    },
+    {
+      "strategy": "pytest",
+      "live_lines": 0,
+      "captured_lines": 50000,
+      "hit": true,
+      "missing": [],
+      "estimated_tokens": 65
+    },
+    {
+      "strategy": "head_tail",
+      "live_lines": 25000,
+      "captured_lines": 25000,
+      "hit": false,
+      "missing": [
+        "frame"
+      ],
+      "estimated_tokens": 1500
+    },
+    {
+      "strategy": "pytest",
+      "live_lines": 25000,
+      "captured_lines": 25000,
+      "hit": true,
+      "missing": [],
+      "estimated_tokens": 65
+    },
+    {
+      "strategy": "head_tail",
+      "live_lines": 49200,
+      "captured_lines": 800,
+      "hit": false,
+      "missing": [
+        "frame"
+      ],
+      "estimated_tokens": 1500
+    },
+    {
+      "strategy": "pytest",
+      "live_lines": 49200,
+      "captured_lines": 800,
+      "hit": true,
+      "missing": [],
+      "estimated_tokens": 65
+    },
+    {
+      "strategy": "head_tail",
+      "live_lines": 50000,
+      "captured_lines": 0,
+      "hit": true,
+      "missing": [],
+      "estimated_tokens": 1500
+    },
+    {
+      "strategy": "pytest",
+      "live_lines": 50000,
+      "captured_lines": 0,
+      "hit": true,
+      "missing": [],
+      "estimated_tokens": 65
+    }
+  ],
+  "head_tail": {
+    "hits": 2,
+    "total": 4,
+    "hit_rate": 0.5,
+    "mean_estimated_tokens": 1500
+  },
+  "pytest": {
+    "hits": 4,
+    "total": 4,
+    "hit_rate": 1.0,
+    "mean_estimated_tokens": 65
+  }
+}

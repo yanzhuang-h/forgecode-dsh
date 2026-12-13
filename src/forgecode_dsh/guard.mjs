@@ -1,0 +1,31 @@
+// A Cordis tool guard narrows the SDK profile for this repair task.
+// The host runs pytest separately. The model has no shell tool here.
+export const name = 'forgecode-scope'
+export const inject = ['tools']
+
+function relative(path) {
+  return typeof path === 'string' && path.length > 0 &&
+    !path.startsWith('/') && !path.startsWith('~') &&
+    !path.includes('\\') && !path.includes(':') &&
+    !path.split('/').some(part => part === '..' || part.startsWith('.') && part !== '.')
+}
+
+export function apply(ctx, { sources, tests, newTest }) {
+  const files = new Set([...sources, ...tests])
+  ctx.tools.guard(exec => {
+    const args = exec.arguments ?? {}
+    if (exec.parent || exec.host) return 'ForgeCode requires a direct tool call'
+    if (['glob', 'grep'].includes(exec.name)) {
+      if (relative(args.path ?? '.') && (exec.name !== 'glob' || relative(args.pattern))) return
+    }
+    const file = args.file_path
+    if (relative(file)) {
+      if (exec.name === 'read' && files.has(file)) return
+      if (args.sandbox_permissions === 'workspace-write') {
+        if (exec.name === 'edit' && sources.includes(file)) return
+        if (exec.name === 'write' && file === newTest) return
+      }
+    }
+    return 'ForgeCode only allows project search, listed Python files and one new regression test.'
+  })
+}
