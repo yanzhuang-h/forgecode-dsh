@@ -11,7 +11,7 @@ from .checks import run_tests
 from .fixture import NEW_TEST, TARGET, TASK, create_fixture
 from .preview import estimate
 from .project import export_head, make_patch, snapshot, split_files
-from .runtime import run_agent
+from .runtime import ApprovalTimeout, run_agent
 
 
 def _prompt(task, new_test, evidence):
@@ -144,6 +144,8 @@ def execute(
                 interactive=interactive,
                 timeout=timeout,
             )
+        except ApprovalTimeout:
+            return save("approval_timeout")
         except TimeoutError:
             return save("runtime_timeout")
         except Exception as exc:

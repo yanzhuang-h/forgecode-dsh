@@ -10,7 +10,7 @@ function relative(path) {
     !path.split('/').some(part => part === '..' || part.startsWith('.') && part !== '.')
 }
 
-export function apply(ctx, { sources, tests, newTest }) {
+export function apply(ctx, { sources, tests, newTest, chat }) {
   const files = new Set([...sources, ...tests])
   ctx.tools.guard(exec => {
     const args = exec.arguments ?? {}
@@ -22,10 +22,17 @@ export function apply(ctx, { sources, tests, newTest }) {
     if (relative(file)) {
       if (exec.name === 'read' && files.has(file)) return
       if (args.sandbox_permissions === 'workspace-write') {
-        if (exec.name === 'edit' && sources.includes(file)) return
-        if (exec.name === 'write' && file === newTest) return
+        if (exec.name === 'edit' && (sources.includes(file) || (chat && files.has(file)))) return
+        if (exec.name === 'write' && !chat && file === newTest) return
+        // Python also checks the full path policy before presenting each approval.
+        if (chat && exec.name === 'write' && !files.has(file) &&
+            /\.(py|js|ts|jsx|tsx|md|rs|go|java|css|html)$/i.test(file)) {
+          files.add(file)
+          return
+        }
       }
     }
+    if (chat) return 'Use a relative project path and request workspace-write for edit/write.'
     return 'ForgeCode only allows project search, listed Python files and one new regression test.'
   })
 }

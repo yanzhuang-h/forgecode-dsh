@@ -16,8 +16,14 @@ from uuid import uuid4
 from deepseek_harness import ApprovalRequestParams, DeepSeekHarness
 
 from .fixture import REASONS, scripted_model
+from .metrics import metrics
+from .workspace import allowed_path
 
 _PREFIX = "escalate sandbox to workspace-write: "
+
+
+class ApprovalTimeout(TimeoutError):
+    """No approval arrived before the turn deadline."""
 
 
 def _decide(p, session_id, args, automatic, deny, deadline):
@@ -44,8 +50,8 @@ def _decide(p, session_id, args, automatic, deny, deadline):
     return "rejected"
 
 
-def _run(harness, prompt, demo, deny, interactive, timeout):
-    session_id = "fc-" + uuid4().hex
+def _run(harness, prompt, demo, deny, interactive, timeout, chat_id, resume):
+    session_id = chat_id or ("fc-" + uuid4().hex)
     calls = {}
     observed = Condition()
     approvals = []
@@ -65,6 +71,8 @@ def _run(harness, prompt, demo, deny, interactive, timeout):
 
     # Close dsh before joining the worker blocked on next_request().
     with ThreadPoolExecutor(max_workers=2) as pool, harness:
+        if resume:
+            harness.resume_session(session_id, {"permission_mode": "read-only"})
         deadline = monotonic() + timeout
         turn = pool.submit(harness.run, prompt, session_id=session_id, on_notification=observe)
         while True:
@@ -90,9 +98,12 @@ def _run(harness, prompt, demo, deny, interactive, timeout):
                     )
                 call = calls.get(p.callId, {})
             args = json.loads(call["arguments"]) if call.get("name") == p.toolName else None
+            if chat_id and args and not allowed_path(args.get("file_path", "")):
+                args = None
+            waiting = monotonic()
             outcome = _decide(p, session_id, args, demo and not interactive, deny, deadline)
             if monotonic() >= deadline:
-                raise TimeoutError("Approval exceeded its deadline")
+                raise ApprovalTimeout("Approval exceeded its deadline")
             if turn.done():
                 result = turn.result()
                 break
@@ -102,6 +113,7 @@ def _run(harness, prompt, demo, deny, interactive, timeout):
                     "call_id": p.callId,
                     "tool": p.toolName,
                     "outcome": outcome,
+                    "wait_ms": round((monotonic() - waiting) * 1000),
                     "file": (args or {}).get("file_path"),
                 }
             )
@@ -124,6 +136,8 @@ def _run(harness, prompt, demo, deny, interactive, timeout):
             row["error"] = bool(msg.get("isError") or data.get("error"))
         events.append(row)
     return {
+        **({"response": result.final_response} if chat_id else {}),
+        "metrics": metrics(result.events, approvals),
         "sdk": version("deepseek-harness-sdk"),
         "model": "local-script" if demo else "deepseek-flash",
         "finish_reason": result.finish_reason,
@@ -145,9 +159,13 @@ def run_agent(
     deny: str | None = None,
     interactive: bool = False,
     timeout: float = 180,
+    chat_id: str | None = None,
+    resume: bool = False,
 ) -> dict:
     """CLI entry point only. Restrict the process environment during SDK startup."""
-    home.mkdir()
+    if chat_id and demo:
+        raise ValueError("The scripted repair is not a chat model.")
+    home.mkdir(mode=0o700, exist_ok=bool(chat_id))
     overlay = home / "scope.yml"
     overlay.write_text(
         json.dumps(
@@ -158,6 +176,7 @@ def run_agent(
                             "id": "forgecode-scope",
                             "name": Path(__file__).with_name("guard.mjs").as_uri(),
                             "config": {
+                                "chat": bool(chat_id),
                                 "sources": sources,
                                 "tests": [*tests, new_test],
                                 "newTest": new_test,
@@ -193,7 +212,7 @@ def run_agent(
                 shutdown_timeout_seconds=3,
             )
             try:
-                return _run(harness, prompt, demo, deny, interactive, timeout)
+                return _run(harness, prompt, demo, deny, interactive, timeout, chat_id, resume)
             finally:
                 # Also cover errors during the initial SDK handshake.
                 harness.close()

@@ -34,3 +34,15 @@ Use a fixed set of distinct trusted bugs, including several where the root cause
 One run used the official DeepSeek provider, model ID `deepseek-flash`, dsh SDK 0.2.3a3, Python 3.12.3 and pytest 9.1.1 on Linux x86-64. The input was a temporary Git repository containing the demo's original three tests and counter code. The model received the failing pytest output and a request to diagnose the problem and add a mixed-outcome test. The local scripted endpoint and the reference patch were not used in this run.
 
 The model called `glob`, `grep`, three reads, `edit`, `write` and two more reads. A human or supervising operator must inspect and approve each edit. The original suite had one failure. The expanded suite passed all four tests. Running the new test separately reproduced the bug on the old code and passed after the change. The smoke test checked the CLI's repair contract without the offline demo's hidden cases. The result is one observation on a synthetic task. No production performance or solve rate is implied.
+
+## Session recovery
+
+A separate manual run on the sample used a real model and a unique task label. The first turn diagnosed the issue without editing. After the CLI exited and reopened, the model recalled the label and proposed the edit. One approval timed out. The source remained unchanged. A subsequent explicit resume and approval produced the edit. Running pytest from the host passed the three original tests. No additional test was requested in this chat trial.
+
+This incident illustrates why the two commands have different contracts. Chat can help investigate an issue without ever touching files. Its `:diff` output is always for review. Only `repair` enforces a new red/green regression test. The chat transcript and model reply are separate from host verification.
+
+## Reading the trace
+
+[metrics.py](../src/forgecode_dsh/metrics.py) pairs dsh step boundaries by turn and step. A tool request may be declined before execution. Its presence in a trace cannot prove function entry. The approval timer overlaps step and turn time. Tool calls can also overlap. Never add these figures to estimate total latency.
+
+Usage sums SDK fields consistently reported on committed assistant messages. Uncommitted attempts are counted separately. Missing fields are omitted, and unavailable usage is null. These counters do not reproduce a provider invoice. The local timeline omits message bodies and raw tool arguments, but it can include filenames. Raw runtime history and pytest logs may contain sensitive material.

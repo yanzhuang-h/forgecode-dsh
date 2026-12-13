@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .benchmark import run_benchmark
+from .chat import chat
 from .fixture import TASK
 from .replay import run_replay
 from .workflow import execute
@@ -17,9 +18,22 @@ from .workflow import execute
 
 def _parser():
     p = argparse.ArgumentParser(
-        prog="forgecode-dsh", description="Test-driven Python repair on dsh"
+        prog="forgecode-dsh",
+        description="Resumable coding sessions and test-driven Python repair on dsh",
     )
     sub = p.add_subparsers(dest="command", required=True)
+    talk = sub.add_parser("chat", help="Start or resume an interactive coding session")
+    source = talk.add_mutually_exclusive_group(required=True)
+    source.add_argument("--repo", type=Path, help="Start from a trusted repository's Git HEAD")
+    source.add_argument("--sample", action="store_true", help="Use a synthetic Python project")
+    source.add_argument("--resume", metavar="ID", help="Continue a saved private session")
+    talk.add_argument(
+        "--send-to-deepseek",
+        action="store_true",
+        required=True,
+        help="Permit provider use including code and test context (may incur costs)",
+    )
+    talk.add_argument("--timeout", type=int, default=180)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--budget", type=int, default=1500, help="Estimated tokens per log preview")
     common.add_argument("--json", action="store_true", help="Print the machine-readable report")
@@ -77,7 +91,7 @@ def _print_run(report, out):
 def main(argv=None):
     parser = _parser()
     args = parser.parse_args(argv)
-    if not 5 <= args.budget <= 100_000:
+    if not 5 <= getattr(args, "budget", 1500) <= 100_000:
         parser.error("Use a preview budget between 5 and 100000.")
     try:
         if args.command == "benchmark":
@@ -98,11 +112,13 @@ def main(argv=None):
             parser.error("Use a positive timeout.")
         if getattr(args, "ask", False) and (not sys.stdin.isatty() or sys.platform != "linux"):
             parser.error("Use an interactive Linux terminal for --ask.")
-        if args.command == "repair":
+        if args.command in ("chat", "repair"):
             if not os.getenv("DEEPSEEK_API_KEY"):
-                parser.error("Set DEEPSEEK_API_KEY for live repair.")
+                parser.error("Set DEEPSEEK_API_KEY for live use.")
             if not sys.stdin.isatty() or sys.platform != "linux":
-                parser.error("Live repair requires an interactive Linux terminal.")
+                parser.error("Live use requires an interactive Linux terminal.")
+            if args.command == "chat":
+                return chat(args.repo, resume=args.resume, timeout=args.timeout)
             if not args.task.strip():
                 parser.error("Provide a nonempty task.")
             print(
@@ -130,6 +146,9 @@ def main(argv=None):
         else:
             _print_run(report, out.resolve())
         return 0 if report["accepted"] else 1
+    except KeyboardInterrupt:
+        print("Interrupted.", file=sys.stderr)
+        return 130
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"forgecode-dsh: {exc}", file=sys.stderr)
         return 2

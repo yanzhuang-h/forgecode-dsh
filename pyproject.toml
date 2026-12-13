@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "forgecode-dsh"
-version = "0.1.0"
-description = "A test-driven Python repair workflow using DeepSeek Harness"
+version = "0.2.0"
+description = "A resumable terminal coding assistant with test-driven Python repair on DeepSeek Harness"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
