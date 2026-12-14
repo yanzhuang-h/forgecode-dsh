@@ -1,0 +1,32 @@
+{
+  "python": "3.12.3",
+  "versions": {
+    "forgecode-dsh": "0.2.1",
+    "deepseek-harness-sdk": "0.2.3a3",
+    "deepseek-harness-runtime-bin": "0.2.3a3"
+  },
+  "model": "loopback, fixed response, no tools",
+  "measurement": "second input to next prompt, excluding prior shutdown",
+  "pairs_ms": [
+    {
+      "reuse": 22.920522,
+      "resume": 1398.170596
+    },
+    {
+      "resume": 1399.548266,
+      "reuse": 23.100012
+    },
+    {
+      "reuse": 25.959814,
+      "resume": 1399.334716
+    },
+    {
+      "resume": 1421.407211,
+      "reuse": 23.537651
+    }
+  ],
+  "median_ms": {
+    "reuse": 23.3188315,
+    "resume": 1399.441491
+  }
+}

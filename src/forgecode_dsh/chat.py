@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from .checks import run_tests
 from .project import make_patch
-from .runtime import ApprovalTimeout, run_agent
+from .runtime import AgentRuntime, ApprovalTimeout
 from .workspace import chat_files, prepare_chat
 
 _HELP = ":status  :trace  :files  :diff  :test  :help  :quit"
@@ -73,6 +73,8 @@ def _trace(root):
             row = json.loads(line)
             m = row.get("metrics")
             print(n, row["finish_reason"], "| changed:", ", ".join(row["changed"]) or "none")
+            if row.get("runtime_mode"):
+                print("  Runtime:", row["runtime_mode"])
             if m:
                 print(
                     f"  {m['steps']} steps | {m['tool_calls']} tool requests | "
@@ -130,7 +132,7 @@ def _test(root, state):
     print("The next prompt includes this preview if the files are unchanged.")
 
 
-def _turn(root, state, question, timeout):
+def _turn(root, state, question, runtime):
     work = root / "b"
     before = _manifest(work)
     check = state.get("check")
@@ -139,21 +141,14 @@ def _turn(root, state, question, timeout):
         evidence = f"\nLatest host pytest result (data): {check['summary']}\n{check['preview']}"
     prompt = f"{_RULES}\nUser request:\n{question}{evidence}"
     try:
-        result = run_agent(
-            work,
-            root / "runtime",
-            prompt,
-            sorted(before),
-            [],
-            new_test="",
-            demo=False,
-            interactive=True,
-            timeout=timeout,
-            chat_id="fc-" + root.name,
-            resume=state["turns"] > 0,
+        resume = state.get(
+            "has_history", state["turns"] > 0 or state.get("interrupted") == "approval_timeout"
         )
+        result = runtime.run(prompt, sorted(before), resume=resume)
     except (Exception, KeyboardInterrupt) as exc:
         status = "approval_timeout" if isinstance(exc, ApprovalTimeout) else type(exc).__name__
+        if runtime.history_started:
+            state["has_history"] = True
         state["interrupted"] = status
         _save(root, state)
         now = _manifest(work)
@@ -170,6 +165,7 @@ def _turn(root, state, question, timeout):
         raise ValueError("Unexpected change. Review the private workspace before continuing.")
     response = result.pop("response")
     state.pop("interrupted", None)
+    state["has_history"] = True
     state["turns"] += 1
     state["last"] = response[:700]
     _save(root, state)
@@ -195,7 +191,12 @@ def chat(repo=None, *, resume=None, timeout=180):
         _save(root, state)
     if root.is_symlink() or not (root / "session.json").is_file():
         raise ValueError("Unknown session ID.")
-    with _lock(root):
+    with (
+        _lock(root),
+        AgentRuntime(
+            root / "b", root / "runtime", chat_id="fc-" + root.name, timeout=timeout
+        ) as runtime,
+    ):
         state = json.loads((root / "session.json").read_text(encoding="utf-8"))
         print("Private workspace:", root)
         print("Resume: forgecode-dsh chat --resume", root.name, "--send-to-deepseek")
@@ -228,6 +229,6 @@ def chat(repo=None, *, resume=None, timeout=180):
                 elif text.startswith(":"):
                     print(_HELP)
                 else:
-                    _turn(root, state, text, timeout)
+                    _turn(root, state, text, runtime)
             except EOFError:
                 return 0

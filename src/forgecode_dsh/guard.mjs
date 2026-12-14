@@ -1,4 +1,4 @@
-// A Cordis tool guard narrows the SDK profile for this repair task.
+// A Cordis tool guard narrows the SDK profile for this session.
 // The host runs pytest separately. The model has no shell tool here.
 export const name = 'forgecode-scope'
 export const inject = ['tools']
@@ -12,6 +12,12 @@ function relative(path) {
 
 export function apply(ctx, { sources, tests, newTest, chat }) {
   const files = new Set([...sources, ...tests])
+  if (chat) {
+    // Only a successful write makes a new path readable and editable.
+    ctx.on('tools/result', (exec, result) => {
+      if (exec.name === 'write' && result.isError === false) files.add(exec.arguments.file_path)
+    })
+  }
   ctx.tools.guard(exec => {
     const args = exec.arguments ?? {}
     if (exec.parent || exec.host) return 'ForgeCode requires a direct tool call'
@@ -27,7 +33,6 @@ export function apply(ctx, { sources, tests, newTest, chat }) {
         // Python also checks the full path policy before presenting each approval.
         if (chat && exec.name === 'write' && !files.has(file) &&
             /\.(py|js|ts|jsx|tsx|md|rs|go|java|css|html)$/i.test(file)) {
-          files.add(file)
           return
         }
       }

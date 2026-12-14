@@ -41,6 +41,19 @@ A separate manual run on the sample used a real model and a unique task label. T
 
 This incident illustrates why the two commands have different contracts. Chat can help investigate an issue without ever touching files. Its `:diff` output is always for review. Only `repair` enforces a new red/green regression test. The chat transcript and model reply are separate from host verification.
 
+## Chat runtime lifecycle
+
+How long does the second question take if the terminal stays open? Run `python scripts/benchmark_chat.py` from an installed checkout. Each trial uses a fresh sample workspace, a real dsh process and a loopback endpoint with a fixed reply. The script checks the order of the previous question, reply and new question in the second model request. It also checks SDK construction counts, lifecycle labels, turn completion and the absence of tool calls.
+
+| Second turn | SDK instances over two turns | Median of four trials |
+| --- | ---: | ---: |
+| Exit, reopen with `--resume` and ask | 2 | 1,399.44 ms |
+| Ask again in the same `chat` | 1 | 23.32 ms |
+
+The [four pairs](chat-lifecycle.json) alternate which mode runs first. Times span the return of the second input to the next CLI prompt, excluding typing time, the prior shutdown and CLI startup before input. This compares two paths in ForgeCode 0.2.1 on WSL2 with Python 3.12.3 and dsh SDK/runtime 0.2.3a3. It isolates local startup and history restoration costs on a short conversation. Remote inference, long histories, tool execution, approval waits, memory use and repair quality were outside this measurement.
+
+[The six-turn test](../tests/test_persistent_chat.py) separately exercises a rejected write, an approved write to the same path, reads before and after reopening, and worker shutdown. [Lifecycle tests](../tests/test_runtime.py) also cover the first approval timing out before any completed turn. The next explicit input recovers the history without replaying the write.
+
 ## Reading the trace
 
 [metrics.py](../src/forgecode_dsh/metrics.py) pairs dsh step boundaries by turn and step. A tool request may be declined before execution. Its presence in a trace cannot prove function entry. The approval timer overlaps step and turn time. Tool calls can also overlap. Never add these figures to estimate total latency.

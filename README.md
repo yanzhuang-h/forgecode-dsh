@@ -39,7 +39,9 @@ forge> :trace
 forge> :quit
 ~~~
 
-Use `forgecode-dsh chat --resume SESSION_ID --send-to-deepseek` with the ID printed at startup. ForgeCode keeps the working copy, runtime history and test logs under `$XDG_STATE_HOME/forgecode-dsh` (default `~/.local/state/forgecode-dsh`). This local history may include private code and prompts. Keep it private. Sessions resume on request. The CLI does not run unattended after you exit.
+Use `forgecode-dsh chat --resume SESSION_ID --send-to-deepseek` with the ID printed at startup. ForgeCode keeps the working copy, runtime history and test logs under `$XDG_STATE_HOME/forgecode-dsh` (default `~/.local/state/forgecode-dsh`). This local history may include private code and prompts. Keep it private. The first model prompt starts one dsh process. Further prompts reuse that process and its SDK session. Quitting stops the process. A resumed chat restores history on the first new prompt. An interrupted prompt is never resent automatically. Inspect `:diff` before continuing.
+
+Run `python scripts/benchmark_chat.py` from the checkout to [compare second-turn times](docs/evaluation.md#chat-runtime-lifecycle) using a local model fixture. The benchmark checks the history received by the model in both paths.
 
 | Chat command | What you get |
 | --- | --- |
@@ -47,7 +49,7 @@ Use `forgecode-dsh chat --resume SESSION_ID --send-to-deepseek` with the ID prin
 | `:files` | Exact file list for the private copy |
 | `:diff` | Display changes and export `review.patch` for manual review. Regenerate after additional edits |
 | `:test` | Confirm and run pytest on a fresh copy. The next prompt includes a bounded preview when the files still match |
-| `:trace` | Turn outcomes, tool requests, errors, approval wait time, reported usage and host test outcomes |
+| `:trace` | Runtime mode (`start`, `reuse`, `resume`), turn outcomes, tool requests, errors, approval waits, reported usage and host test outcomes |
 | `:quit` | Exit and keep local state for later |
 
 Chat imports selected committed UTF-8 files including Python, JS/TS, Rust, Go, Java, HTML, CSS and Markdown. It skips untracked changes, hidden paths, symlinks, files above 256 KiB and some sensitive filenames. See [workspace.py](src/forgecode_dsh/workspace.py) for the full filter. Ordinary code can still contain credentials. Check `:files` before sending a prompt. Maximum 250 files and 4 MiB per snapshot. The model can request approved edits and new files, with no shell access through the tool guard. Only Python projects with `tests/` have a built-in test runner. A copy is not a security sandbox.

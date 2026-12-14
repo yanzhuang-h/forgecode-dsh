@@ -31,7 +31,19 @@ forge> :quit
 forgecode-dsh chat --resume 会话编号 --send-to-deepseek
 ~~~
 
-这里有三个不同层面的状态。
+输入 `:trace` 可以看到每轮如何使用 dsh。只看 `:files`、`:status` 等本地信息时，ForgeCode 不会启动 dsh。
+
+| 标记 | 发生了什么 |
+| --- | --- |
+| `start` | 第一次提问时启动 dsh，创建 SDK 会话 |
+| `reuse` | 沿用当前子进程和会话，每轮单独核对工具调用和审批 |
+| `resume` | 退出后重新打开、有历史的会话中断，或手动增删副本文件后，在下一次提问时重启 dsh 并恢复历史 |
+
+运行时常驻的范围是当前终端里的这次 `chat`。即使第一轮审批超时，dsh 也可能已保存该轮输入。ForgeCode 在收到会话事件后记录已有历史，独立统计完成轮数。中断后先用 `:diff` 检查是否有部分修改，再决定下一步。程序不会自动重发请求。
+
+在安装好的仓库中执行 `python scripts/benchmark_chat.py`，可以用本地脚本模型复测[同一终端追问与退出后恢复的区别](evaluation.md#chat-runtime-lifecycle)。
+
+另外还有三类可以检查的状态。
 
 1. dsh 用同一个 session ID 恢复对话。ForgeCode 在私有目录保留工作副本和上次答复。
 2. `:status` 比对当前文件与上次跑测试时的哈希。修改之后，旧结果会显示为过期。即使模型说它已经验证过，你仍能看到宿主是否真的运行过 pytest。
@@ -67,8 +79,8 @@ forgecode-dsh demo --ask
 ## 顺着真实调用读源码
 
 1. [workflow.py](../src/forgecode_dsh/workflow.py) 先在临时副本跑 pytest。仅当确实出现用例失败且没有跳过和环境错误时，才将失败预览放进提示词。
-2. [runtime.py](../src/forgecode_dsh/runtime.py) 启动独立 dsh 子进程。一个线程等待本轮结果，另一个等待审批。`FIRST_COMPLETED` 让先准备好的事件唤醒主线程。每答复一次审批，就继续等这一轮结束或下一次审批。工具事件与审批来自不同队列，用 `callId` 关联，答复使用 RPC 请求 ID。
-3. [guard.mjs](../src/forgecode_dsh/guard.mjs) 是按次加载的 dsh 插件。只放行工作区搜索、指定 Python 文件的读取、源文件编辑和指定回归文件的写入。pytest 由宿主执行。原测试在变更检查时再次比对。
+2. [runtime.py](../src/forgecode_dsh/runtime.py) 启动独立 dsh 子进程。一个线程等待本轮结果，另一个等待审批。`FIRST_COMPLETED` 让先准备好的事件唤醒主线程。每答复一次审批，就继续等这一轮结束或下一次审批。工具事件与审批来自不同队列，用 `callId` 关联，答复使用 RPC 请求 ID。`chat` 复用同一个等待审批的任务，避免上一轮留下的线程取走下一轮的审批。退出时先关闭 dsh，唤醒等待者，再回收线程。
+3. [guard.mjs](../src/forgecode_dsh/guard.mjs) 是随 dsh 进程加载的 Cordis 插件。在 `repair` 模式下只放行工作区搜索、指定 Python 文件的读取、源文件编辑和指定回归文件的写入。pytest 由宿主执行。原测试在变更检查时再次比对。在 `chat` 中，插件收到 `tools/result` 确认写入成功后才允许读取和编辑新文件。拒绝创建后，同一路径仍可重新申请写入。
 4. [checks.py](../src/forgecode_dsh/checks.py) 用独立进程执行 pytest，读取退出码与 JUnit XML。空测试集、跳过、测试收集失败、超时都不能算通过。超时时 Linux 会清理该 pytest 进程组。
 5. [workflow.py](../src/forgecode_dsh/workflow.py) 在新旧版本的相同路径分别单跑新增测试。旧版必须失败，新版必须通过，两边收集到的用例 ID 还要一致。始终为真的断言会被判为 `weak_regression`。这只能排除部分无效测试，仍需人工审查测试是否准确表达需求。
 

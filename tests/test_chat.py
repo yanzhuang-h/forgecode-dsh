@@ -28,16 +28,17 @@ def test_host_verification_and_timeout(tmp_path, monkeypatch, capsys):
     chat._test(tmp_path, state)
     work = tmp_path / "b"
     assert "1 failed" in chat._verification(state, chat._manifest(work))
-    monkeypatch.setattr(chat, "run_agent", Mock(side_effect=ApprovalTimeout("hidden")))
-    chat._turn(tmp_path, state, "Please fix it", 10)
-    assert "Latest host pytest result" in chat.run_agent.call_args.args[2]
+    session = Mock()
+    session.run.side_effect = ApprovalTimeout("hidden")
+    chat._turn(tmp_path, state, "Please fix it", session)
+    assert "Latest host pytest result" in session.run.call_args.args[0]
     assert state["interrupted"] == "approval_timeout"
     assert state["turns"] == 0
     assert "hidden" not in (tmp_path / "turns.jsonl").read_text()
     (work / fixture.TARGET).write_text("def summarize(calls): return (1, 1, 0)\n")
     assert "stale" in chat._verification(state, chat._manifest(work))
-    chat._turn(tmp_path, state, "Check again", 10)
-    assert "Latest host pytest result" not in chat.run_agent.call_args.args[2]
+    chat._turn(tmp_path, state, "Check again", session)
+    assert "Latest host pytest result" not in session.run.call_args.args[0]
     chat._trace(tmp_path)
     assert "approval_timeout" in capsys.readouterr().out
 
