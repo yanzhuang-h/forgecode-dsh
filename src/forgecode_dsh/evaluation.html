@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>ForgeCode · Python 修复评测</title>
+    <style>
+      :root {
+        --ink: #172538;
+        --muted: #54657d;
+        --line: #dce3ec;
+        --soft: #f3f6fa;
+        --accent: #5144cd;
+        --teal: #067762;
+        --red: #ad3138;
+        --amber: #984509;
+      }
+      * { box-sizing: border-box }
+      body {
+        margin: 0;
+        background: #f4f6fa;
+        color: var(--ink);
+        font: 14px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      .wrap { width: min(1300px, 94%); margin: auto }
+      .line, .brand, .title, .badge, .rate {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .line, .rate { justify-content: space-between; flex-wrap: wrap }
+      header { background: #142338; color: white }
+      header .line { min-height: 60px; padding-block: 8px }
+      .brand { font-size: 19px; font-weight: 700; letter-spacing: -.35px }
+      .brand span {
+        color: #c1cedf;
+        font-size: 13px;
+        font-weight: 400;
+        border-left: 1px solid #435168;
+        margin-left: 8px;
+        padding-left: 18px;
+      }
+      .badge { color: #dde8f5; font-size: 12px; gap: 7px }
+      .badge::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #64d4c3;
+      }
+      main { padding: 26px 0 42px }
+      h1, h2, h3, p, dl, dd { margin: 0 }
+      .title { flex-wrap: wrap }
+      h1 { font-size: 26px; line-height: 1.3; letter-spacing: -.5px }
+      h2 { font-size: 16px }
+      small, p, label, dt, footer { color: var(--muted); font-size: 13px }
+      small { font-weight: 400; font-size: 12px }
+      #sub { margin-top: 6px }
+      #note { margin-top: 10px; color: #414978 }
+      #mode { color: var(--accent); margin-right: 8px }
+      .pill {
+        display: inline-block;
+        background: var(--soft);
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        border-radius: 6px;
+        padding: 3px 8px;
+      }
+      .good { color: var(--teal) }
+      .bad { color: var(--red) }
+      .warn { color: var(--amber) }
+      .good.pill { background: #e2f6ee }
+      .bad.pill { background: #ffeded }
+      .warn.pill, .miss td:nth-child(5) { background: #fff1db }
+      .miss th { box-shadow: inset 3px 0 #dc861c }
+      a, button, select, summary { cursor: pointer }
+      a, button { color: var(--accent); font-weight: 600; text-underline-offset: 3px }
+      select, button {
+        padding: 6px 10px;
+        border: 1px solid #cbd5e3;
+        border-radius: 6px;
+        background: #fff;
+        font: inherit;
+      }
+      button:hover, select:hover, summary:hover { background: #f4f3ff }
+      button:disabled { opacity: .5; cursor: default }
+      :focus-visible { outline: 3px solid #7868ef; outline-offset: 2px }
+      .panel {
+        margin-top: 16px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: white;
+        box-shadow: 0 2px 4px #14233803;
+      }
+      .pad, summary { padding: 16px 20px }
+      .summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 14px 0 }
+      .summary > * { padding: 3px 20px; text-align: left; border: none; border-radius: 0 }
+      .summary > * + * { border-left: 1px solid var(--line) }
+      .summary .metric { color: var(--muted); font-size: 13px }
+      .summary strong { display: block; font-size: 26px; line-height: 1.45; font-weight: 650 }
+      .summary button small { color: var(--accent) }
+      .summary button:focus-visible, summary:focus-visible { outline-offset: -3px }
+      table { width: 100%; table-layout: fixed; border-spacing: 0; font-size: 13px }
+      td, th { padding: 12px 8px; text-align: right; border-block-start: 1px solid #e7edf4 }
+      tr > :first-child { padding-left: 20px; text-align: left }
+      tr > :last-child { padding-right: 20px }
+      thead th { font-size: 12px; font-weight: 500; background: #f6f8fb; color: var(--muted) }
+      tbody th { font-weight: 600 }
+      tbody tr:hover { background: #f8faff }
+      th small, td small { display: block; margin-top: 2px }
+      .group th:nth-child(1), .group td:nth-child(2) { text-align: left }
+      .group th:nth-child(1) { width: 16% }
+      .group th:nth-child(2) { width: 15%; text-align: left }
+      .group th:nth-child(3), .group th:nth-child(4) { width: 8% }
+      .group th:nth-child(9) { width: 12% }
+      .group .conflict { padding: 2px 8px; background: #fff1db; color: var(--amber); border-color: #f4d09c }
+      .group .conflict:hover { text-decoration: underline }
+      .performance:where(.totals) th:first-child { width: 17% }
+      .performance.totals td { vertical-align: middle }
+      .performance.totals td small { margin-top: 4px }
+      .performance.totals tbody tr > :not(:first-child) { padding-right: 14px }
+      .performance.totals td:nth-child(2) { color: var(--teal) }
+      .performance.totals tbody tr > td:last-child { padding-right: 20px }
+      .performance th:first-child { width: 19%; text-align: left }
+      .performance tr > :not(:first-child) { padding-right: 20px }
+      .performance tbody :is(th,td) { padding-block: 10px }
+      .performance td:nth-child(2) { font-weight: 650 }
+      .performance .track { margin-top: 6px; height: 5px }
+      .performance .track i { background: var(--bar); border-radius: 2px }
+      .performance td { vertical-align: bottom }
+      .performance .pick small { margin-top: 0 }
+      .pick small { word-break: keep-all }
+      .toolbar { gap: 12px; flex-wrap: wrap; display: flex; align-items: center }
+      .choice:not([hidden]) {
+        flex-wrap: wrap;
+        display: flex;
+        padding: 3px;
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 9px;
+      }
+      .choice button { padding: 4px 12px; border: 0; background: transparent; color: var(--muted); font-size: 13px }
+      .choice button:hover { color: var(--accent) }
+      .choice button[aria-pressed=true] {
+        color: var(--accent);
+        font-weight: 600;
+        background: white;
+        box-shadow: 0 1px 4px #1423381f;
+      }
+      .toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink); cursor: pointer }
+      .toggle input { margin: 0; width: 17px; height: 17px; cursor: pointer; accent-color: var(--accent) }
+      #scope { display: block; padding-top: 3px }
+      #profileUnit { margin-left: 7px }
+      .rate { gap: 4px; margin-bottom: 6px }
+      .rate b { font-size: 15px }
+      .track { background: #e6ebf3; height: 6px; overflow: hidden; border-radius: 6px }
+      .track i { display: block; background: #0c8774; height: 100%; border-radius: inherit }
+      .pick { display: block; padding: 0; border: 0; font-weight: 600; text-align: left; background: transparent }
+      .pick:hover { text-decoration: underline }
+      .explain { border-top: 1px solid var(--line); line-height: 1.75; font-size: 12px }
+      summary { color: var(--ink); font-weight: 600; border-radius: 14px }
+      summary small { margin-left: 10px }
+      .pairs th:first-child { width: 24% }
+      .pairs th:nth-child(3), .pairs th:nth-child(4) { width: 8% }
+      .details th:nth-child(1) { width: 14% }
+      .details th:nth-child(2) { width: 12%; text-align: left }
+      .details th:nth-child(3) { width: 10% }
+      .details td:nth-child(2) { text-align: left }
+      .details :is(td,th):where(:nth-child(n+3):nth-child(-n+7)) { text-align: center }
+      .details th:nth-child(n+4):nth-child(-n+6) { width: 5% }
+      .details th:nth-child(7) { width: 8% }
+      .details th:nth-child(9), .details th:nth-child(13) { width: 4.5% }
+      .details th:nth-child(12) { width: 10% }
+      .details th:last-child { width: 6% }
+      .details a { display: inline-block; padding-block: 5px }
+      .filters {
+        display: grid;
+        grid-template-columns: 1fr 1.5fr 1fr .9fr 1fr auto;
+        align-items: end;
+        gap: 12px;
+        padding-top: 0;
+        font-size: 13px;
+      }
+      label { min-width: 0; font-size: 12px }
+      select { display: block; margin-top: 5px; font-size: 13px; width: 100%; color: var(--ink) }
+      .filters :is(button, select) { height: 35px }
+      #count { margin-left: 6px }
+      #records { scroll-margin-top: 12px }
+      #empty, footer { text-align: center; padding-top: 18px }
+      #empty { padding-bottom: 28px }
+      nav { text-align: center; font-size: 13px }
+      #page { margin-inline: 14px }
+      dl { display: grid; grid-template-columns: minmax(120px, 23%) minmax(0, 1fr); gap: 8px 12px }
+      #config { padding-top: 0; font-size: 13px }
+      @media (min-width: 1121px) {
+        .details thead th { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line) }
+      }
+      @media (max-width: 1120px) {
+        .details, .details tbody { display: block }
+        .details thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+        .details tbody tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) }
+        .details :is(td,th):nth-child(-n+3), .details td:nth-child(12) { grid-column: span 2 }
+        .details tbody :is(td,th):nth-child(n) { width: auto; padding: 10px 14px; text-align: left }
+        .details tbody :is(td,th)::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; font-weight: 400 }
+        .details tbody tr + tr { border-top: 5px solid var(--soft) }
+      }
+      @media (max-width: 960px) {
+        .group, .pairs, .group tbody, .pairs tbody { display: block }
+        .group thead, .pairs thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+        .group tr, .pairs tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+        :is(.group, .pairs) tbody :is(td,th):nth-child(n) { width: auto; padding: 10px 14px; text-align: left }
+        :is(.group, .pairs) tbody :is(td,th)::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; font-weight: 400 }
+        :is(.group, .pairs) tr + tr { border-top: 5px solid var(--soft) }
+        .pairs th, .group th, .group td:nth-child(2) { grid-column: span 2 }
+        .filters { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+        .filters button { align-self: end }
+        .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px }
+        .summary > :nth-child(3) { border-left: 0 }
+      }
+      @media (max-width: 820px) {
+        .performance, .performance tbody { display: block; width: 100% }
+        .performance thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+        .performance tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 13px; gap: 10px 18px; border-top: 1px solid var(--line) }
+        .performance tbody :is(th,td):nth-child(n) { width: auto; padding: 0; border: 0 }
+        .performance tbody th, .performance.time td:nth-child(2), .performance.totals td:nth-child(2) { grid-column: span 2 }
+        .performance.totals tbody tr > td:nth-child(n) { text-align: right; padding: 0 }
+        .performance.totals td small { clear: both; margin-top: 1px }
+        .performance.time td:nth-child(2) .track { margin-left: auto; width: calc(50% - 9px) }
+        .performance .pick small { display: inline; margin-left: 8px }
+        .performance tbody td::before { content: attr(data-label); float: left; margin-right: 5px; font-size: 12px; font-weight: 400; color: var(--muted) }
+        .performance .track { clear: both; margin-top: 4px }
+        .toolbar { width: 100%; justify-content: space-between }
+      }
+      @media (max-width: 660px) {
+        .brand span { display: none }
+        .choice { max-width: 100%; flex-wrap: wrap }
+        .choice button { padding-inline: 10px }
+        .pad, summary { padding-inline: 13px }
+        .summary > * { padding-inline: 13px }
+        .summary strong, h1 { font-size: 22px }
+        .details tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense }
+        .details :is(td,th):nth-child(-n+3) { grid-column: auto }
+        .group tr, .pairs tr { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+        .group th, .group td:nth-child(2) { grid-column: auto }
+        summary small { display: block; margin: 5px 0 0 }
+        dl { display: block }
+        dt { margin-top: 10px }
+      }
+      @media (max-width: 420px) {
+        .performance.totals tbody tr > td:nth-child(n+3) { text-align: left }
+        .performance.totals tbody td:nth-child(n+3)::before { float: none; display: block }
+        .details tbody :is(td,th):nth-child(n) { padding-inline: 9px }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="line wrap">
+        <div class="brand">
+          <svg width="29" height="29" viewBox="0 0 30 30" aria-hidden="true">
+            <path d="M3 3h25l-5 6H3zM3 12h17l-5 6H3z" fill="#a8a4ff" />
+            <path d="M3 21h10l-5 6H3z" fill="#61e2c0" />
+          </svg>
+          ForgeCode <span>修复评测</span>
+        </div>
+        <div class="badge">本地报告 · 可离线查看</div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="title"><h1>Python 修复评测</h1><span id="completion"></span></div>
+      <p id="sub"></p>
+      <p id="note"><b id="mode"></b></p>
+      <noscript>请在本地浏览器中启用 JavaScript 以查看评测数据。</noscript>
+      <section class="panel summary" aria-label="全量评测结果">
+        <div><p>已记录 / 计划运行</p><strong id="progress"></strong><small id="pending"></small></div>
+        <div><p>修复成功率</p><strong id="rate" class="good"></strong><small id="accepted"></small></div>
+        <button id="failures">
+          <span class="metric">未通过验收</span><strong class="bad"></strong><small>查看全部失败 ↓</small>
+        </button>
+        <button id="publicOnly">
+          <span class="metric">公开通过、隐藏失败</span><strong class="warn"></strong><small>查看这些记录 ↓</small>
+        </button>
+      </section>
+      <section class="panel" id="performance">
+        <div class="pad line">
+          <div>
+            <h2 id="profileHeading">性能对比 <small id="profileUnit"></small></h2>
+            <small id="scope" aria-live="polite"></small>
+          </div>
+          <div class="toolbar">
+            <div class="choice" id="views" role="group" aria-label="性能指标">
+              <button id="timingView" aria-pressed="true" aria-controls="profile">耗时</button>
+              <button id="engineView" aria-pressed="false" aria-controls="profile">首步拆解</button>
+              <button id="detailView" aria-pressed="false" aria-controls="profile">步骤前处理</button>
+              <button id="readsView" aria-pressed="false" aria-controls="profile">源码回读</button>
+              <button id="preflightView" aria-pressed="false" aria-controls="profile" hidden>测试自检</button>
+              <button id="tokenView" aria-pressed="false" aria-controls="profile">模型用量</button>
+              <button id="totalView" aria-pressed="false" aria-controls="profile">分组合计</button>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="exclude" aria-controls="profile groups pairs rows" aria-describedby="scope" />
+              扣除审批等待
+            </label>
+          </div>
+        </div>
+        <table class="performance" aria-labelledby="profileHeading" aria-describedby="profileHint">
+          <thead><tr id="profileColumns"></tr></thead>
+          <tbody id="profile"></tbody>
+        </table>
+        <p class="explain pad" id="profileHint"></p>
+      </section>
+      <section class="panel">
+        <div class="pad line">
+          <h2 id="groupHeading">分组对比</h2>
+          <small>选择组名查看运行明细</small>
+        </div>
+        <table class="group" aria-labelledby="groupHeading">
+          <thead><tr>
+            <th scope="col">模型 / 工具策略</th>
+            <th scope="col">成功率 · 通过 / 已记录</th>
+            <th scope="col">公开通过<br />隐藏失败</th>
+            <th scope="col">参考复测<br />冲突次数</th>
+            <th scope="col"><span id="groupTime">总耗时</span><br />P50 · ms</th>
+            <th scope="col">工具请求<br />P50 · 次</th>
+            <th scope="col">工具文本估算<br />P50 · Token</th>
+            <th scope="col">模型上报<br />P50 · Token</th>
+            <th scope="col">估算总费用</th>
+            <th scope="col">补丁变更<br />P50 · 行</th>
+          </tr></thead>
+          <tbody id="groups"></tbody>
+        </table>
+        <p class="explain pad">
+          成功率按已记录的运行计算，包含执行出错的记录。P50 为有数据的运行中位数。扣除审批等待时，先逐次扣除再统计。补丁行数只统计验收通过的增删行。<br />
+          参考复测仅检查符合条件的失败运行。若新增测试在已知正确的实现上仍失败，则标记冲突。复测不改变交付结果。<br />
+          工具文本仅估算有记录的 read、grep、glob 返回内容。费用按配置单价和模型上报用量估算，组内任一记录缺价或用量不足时不计总额。实际扣费以账单为准。横线表示无可用数据。
+        </p>
+      </section>
+      <details class="panel" id="paired">
+        <summary>配对比较 <small>同一任务、同一重复轮次，固定模型或策略</small></summary>
+        <table class="pairs" aria-label="配对比较">
+          <thead><tr>
+            <th scope="col">左组 → 右组</th>
+            <th scope="col">配对数</th>
+            <th scope="col">仅左通过</th>
+            <th scope="col">仅右通过</th>
+            <th scope="col">均通过</th>
+            <th scope="col">均失败</th>
+            <th scope="col">补丁相同</th>
+            <th scope="col"><span id="pairTime">总耗时差</span><br />ms</th>
+            <th scope="col">工具请求差<br />次</th>
+            <th scope="col">工具文本差<br />估算 Token</th>
+            <th scope="col">上报差<br />Token</th>
+          </tr></thead>
+          <tbody id="pairs"></tbody>
+        </table>
+        <p class="explain pad">
+          每对先算右组减左组的差，再取中位数。缺值的配对不参与该项计算。仅在两组都通过时比较补丁指纹。
+        </p>
+      </details>
+      <section class="panel" id="records">
+        <div class="line pad">
+          <h2 id="rowHeading" tabindex="-1">运行明细 <small aria-live="polite" id="count"></small></h2>
+          <small>筛选仅影响明细</small>
+        </div>
+        <div class="filters pad" id="filters">
+          <label>结果<select id="status">
+            <option value="">所有状态</option>
+            <option value="failures">仅看失败</option>
+            <option value="public_only">公开通过、隐藏失败</option>
+          </select></label>
+          <label>任务<select id="case"><option value="">全部任务</option></select></label>
+          <label>模型<select id="model"><option value="">全部模型</option></select></label>
+          <label>工具策略<select id="policy"><option value="">全部策略</option></select></label>
+          <label>参考复测<select id="oracle_status"><option value="">全部复测情况</option></select></label>
+          <button id="reset">重置筛选</button>
+        </div>
+        <table class="details" aria-labelledby="rowHeading">
+          <thead><tr>
+            <th scope="col">任务 / 重复序号</th>
+            <th scope="col">模型 / 策略</th>
+            <th scope="col">结果</th>
+            <th scope="col">公开</th>
+            <th scope="col">隐藏</th>
+            <th scope="col">回归</th>
+            <th scope="col">参考复测</th>
+            <th scope="col"><span id="rowTime">总耗时</span><br />ms</th>
+            <th scope="col">请求<br />次</th>
+            <th scope="col">工具估算<br />Token</th>
+            <th scope="col">模型上报<br />Token</th>
+            <th scope="col">估算费用</th>
+            <th scope="col">补丁<br />行</th>
+            <th scope="col">轨迹</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty" hidden></p>
+        <nav class="pad" aria-label="明细翻页" id="pages" hidden>
+          <button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button>
+        </nav>
+        <p class="explain pad">
+          验收要求复现原问题、通过各项检查并生成补丁。“公开”列记录修复后的公开套件结果，含新增测试。回归通过表示新测试在旧代码上失败、在修改后通过。<br />
+          审批未通过可能源于宿主规则或人工决定。参考复测中的横线表示未复测或旧版缺少记录，无法判定表示已有复测但证据不足。
+        </p>
+      </section>
+      <details class="panel">
+        <summary>运行环境与任务指纹</summary>
+        <dl id="config" class="pad"></dl>
+      </details>
+      <footer>ForgeCode · dsh　/　离线评测报告</footer>
+    </main>
+    <script id="data" type="application/json">
+      __EVAL_PAYLOAD__
+    </script>
+    <script>
+      'use strict';
+      const byId = (id) => document.getElementById(id);
+      const data = JSON.parse(byId('data').textContent);
+      const { rows, cases, models, policies, repeats, planned, environment } = data;
+      const scripted = data.mode === 'scripted';
+      const missing = '—';
+      const num = (n) => Number.isFinite(n) ? n.toLocaleString('zh-CN') : missing;
+      const percent = (v) => v == null ? missing : num(Math.round(1000 * v) / 10) + '%';
+      const publicOnly = (row) => row.public_pass === true && row.hidden_pass === false;
+      const passed = rows.filter((row) => row.accepted).length;
+      const metrics = ['elapsed_ms', 'tool_calls', 'tool_tokens', 'provider_tokens'];
+
+      function make(tag, text, style) {
+        const node = document.createElement(tag);
+        if (text != null) node.textContent = text;
+        if (style) node.className = style;
+        return node;
+      }
+      // Reuse column names as labels when narrow screens stack the cells.
+      function addRow(id) {
+        const body = byId(id);
+        const header = body.parentElement.tHead.rows[0];
+        const tr = body.insertRow();
+        const cells = Array.from(header.cells, (heading, column) => {
+          const cell = make(column ? 'td' : 'th');
+          if (!column) cell.scope = 'row';
+          cell.dataset.label = Array.from(heading.childNodes, (n) => n.textContent).join(' ').trim();
+          tr.append(cell);
+          return cell;
+        });
+        return cells;
+      }
+
+      byId('completion').className = data.complete ? 'pill good' : 'pill warn';
+      byId('completion').textContent = data.complete ? '已完成' : '部分结果';
+      const schedule = data.schedule_version === 'counterbalanced-v1' ? '平衡运行顺序' : data.schedule_version;
+      const selfCheck = policies.includes('self-check');
+      const promptMode = data.prompt_mode === 'matched-v1' ? '统一提示词'
+        : data.prompt_mode === 'self-check-v1' ? '自检策略使用独立提示词' : data.prompt_mode;
+      byId('sub').textContent = [
+        data.suite, cases.length + ' 个任务', models.length + (scripted ? ' 套脚本' : ' 个模型'),
+        policies.length + ' 种策略', '每组每项重复 ' + repeats + ' 次', '随机种子 ' + data.seed,
+        schedule, promptMode,
+      ].filter(Boolean).join('　/　');
+      byId('mode').textContent = scripted ? '脚本模式 · scripted' : '在线模型 · live';
+      byId('note').append(scripted
+        ? '真实 dsh 运行时执行脚本指定的决策。结果不能用于真实模型排名，也没有真实模型用量和费用。'
+        : '结果仅覆盖本批任务与运行条件。模型用量来自已记录的消息，可能遗漏中断时产生的消耗。');
+      if (selfCheck) byId('note').append(' 写入前的静态自检可以拦截新测试。拦截发生在审批之前，不计入人工拒绝。');
+      byId('progress').textContent = num(rows.length) + ' / ' + num(planned);
+      byId('pending').textContent = data.complete ? '已收齐全部结果' : '还缺 ' + num(planned - rows.length) + ' 条记录';
+      byId('rate').textContent = percent(rows.length ? passed / rows.length : null);
+      byId('accepted').textContent = num(passed) + ' 次通过验收';
+      byId('failures').querySelector('strong').textContent = num(rows.length - passed);
+      byId('publicOnly').querySelector('strong').textContent = num(rows.filter(publicOnly).length);
+      byId('failures').onclick = () => drillDown({ status: 'failures' });
+      byId('publicOnly').onclick = () => drillDown({ status: 'public_only' });
+
+      const policyNames = new Map([
+        ['native', '原生返回'], ['bounded', '限长截取'], ['focused', '按函数定位'], ['adaptive', '自适应读取'], ['adaptive-v2', '按回读概率选择'],
+        ['self-check', '原生返回与测试自检'],
+      ]);
+      function groupButton({ model, policy }) {
+        const pick = make('button', model, 'pick');
+        const limit = data.tool_budgets?.[policy];
+        const budget = policy === 'adaptive-v2' ? '假设回读概率 ' + percent(data.reread_probability) : policy === 'adaptive'
+          ? '目标 256，回读上限 1,024 Token'
+          : limit ? num(limit) + '\u00a0Token' : '';
+        const label = [policy, policyNames.get(policy), budget].filter(Boolean);
+        pick.append(make('small', label.join(' · ')));
+        pick.onclick = () => drillDown({ model, policy });
+        return pick;
+      }
+
+      function profileColumns(labels) {
+        byId('profileColumns').replaceChildren(...labels.map((label) => {
+          const th = make('th', label);
+          th.scope = 'col';
+          return th;
+        }));
+      }
+      const members = (g) => rows.filter((r) => r.model === g.model && r.policy === g.policy);
+
+      // Older reports have row counters only. Preserve explicit unknown totals.
+      function groupTotal(group, subset, key) {
+        const field = 'total_' + key;
+        if (Object.hasOwn(group, field)) return group[field];
+        if (!subset.length || subset.length !== group.finished || subset.some((r) => !Number.isFinite(r[key]))) return null;
+        return subset.reduce((sum, r) => sum + r[key], 0);
+      }
+      function renderTotals() {
+        const columns = [['tool_tokens', '工具文本估算']];
+        if (!scripted) columns.push(
+          ['provider_tokens', '上报总量'],
+          ['provider_input_tokens', '未命中输入'],
+          ['cache_read_tokens', '缓存命中输入'],
+          ['provider_output_tokens', '输出'],
+        );
+        const labels = ['模型 / 工具策略', '通过 / 已记录', ...columns.map(([, label]) => label)];
+        if (!scripted) labels.push('估算总费用');
+        profileColumns(labels);
+        byId('profileUnit').textContent = '已记录的运行 · Token';
+        byId('profileHint').textContent =
+          'Token 上行是含失败运行的分组合计，下行是单次中位数（P50）。仅当组内所有已记录的运行均有该项数据时显示合计。'
+          + (scripted ? '脚本模式只估算工具文本。' : '工具估算与模型上报口径不同，不能相加。')
+          + (data.complete ? '' : '记录尚未收齐，请先核对各组样本数。');
+        for (const group of data.groups) {
+          const cells = addRow('profile');
+          cells[0].append(groupButton(group));
+          cells[1].append(num(group.accepted) + ' / ' + num(group.finished));
+          cells[1].append(make('small', group.finished < group.planned
+            ? '计划 ' + num(group.planned) + ' 次' : percent(group.acceptance_rate)));
+          const subset = members(group);
+          columns.forEach(([key], i) => {
+            const total = groupTotal(group, subset, key);
+            const cell = cells[i + 2];
+            cell.append(make('b', num(total)));
+            cell.append(make('small', 'P50 ' + num(group['p50_' + key])));
+          });
+          if (!scripted) cells.at(-1).textContent = group.total_cost ?? missing;
+        }
+      }
+
+      function renderReads() {
+        const keys = ['source_reads','source_tokens','clipped_sources','reread_sources','recovered_sources'];
+        profileColumns(['模型 / 工具策略','读取次数','累计源码 Token','截断文件','随后回读','恢复原长度','回读比例']);
+        byId('profileUnit').textContent = '按组累计';
+        byId('profileHint').textContent = '每次修复按源文件去重计数。仅统计截断后较晚步骤对同一未修改源文件的成功回读。恢复原长度要求再次返回的文本估算量与截断前一致，不保证内容相同。回读比例的分母为截断文件数。';
+        for (const group of data.groups) {
+          const cells = addRow('profile');
+          cells[0].append(groupButton(group));
+          const samples = members(group);
+          const values = keys.map((key) => groupTotal(group, samples, key));
+          values.forEach((v, i) => { cells[i+1].textContent = num(v); });
+          cells[6].textContent = values[2] > 0 && Number.isFinite(values[3]) ? percent(values[3] / values[2]) : missing;
+        }
+      }
+      function renderPreflight() {
+        profileColumns(['模型 / 策略', '自检记录 / 已运行', '检查次数', '拦截次数', '曾被拦截的运行', '拦截后通过验收']);
+        byId('profileUnit').textContent = '回归测试写入前';
+        byId('profileHint').textContent = '同一次修复可以提出多次写入。左侧统计检查和拦截次数，右侧按运行去重，点击被拦截的运行数查看明细。组内缺少自检记录时合计显示横线。自检通过后仍须按原流程审批和验收。';
+        for (const group of data.groups) {
+          const cells = addRow('profile');
+          cells[0].append(groupButton(group));
+          for (const cell of cells.slice(1)) cell.textContent = missing;
+          if (group.policy !== 'self-check') {
+            cells[1].textContent = '未启用';
+            continue;
+          }
+          cells[1].textContent = num(group.preflight_observed) + ' / ' + num(group.finished);
+          cells[2].textContent = num(group.total_preflight_checked);
+          cells[3].textContent = num(group.total_preflight_blocked);
+          if (!Number.isFinite(group.total_preflight_blocked)) continue;
+          const blocked = members(group).filter((r) => r.preflight_blocked > 0);
+          if (!blocked.length) {
+            cells[4].textContent = '0';
+            continue;
+          }
+          const pick = make('button', num(blocked.length));
+          pick.setAttribute('aria-label', group.model + ' 查看写入前被拦截的运行');
+          pick.onclick = () => drillDown({ model: group.model, policy: group.policy, status: 'preflight_blocked' });
+          cells[4].replaceChildren(pick);
+          cells[5].textContent = num(blocked.filter((r) => r.accepted).length) + ' / ' + num(blocked.length);
+        }
+      }
+      function renderEngine(detail = false) {
+        const parts = detail ? [['pre_step_hook_ms', '步骤前处理'], ['session_flush_ms', '会话落盘'],
+          ['node_report_ms','Node 诊断报告'], ['native_load_ms','原生模块加载'], ['skill_snapshot_ms','技能目录快照'],
+          ['loop_active_ms','事件循环活跃'], ['loop_idle_ms','事件循环空闲']] : [['engine_ms', '引擎首步前'], ['before_assemble_ms', '组装前'],
+          ['assemble_hook_ms', '提示词组装'], ['between_hooks_ms', '钩子间隔'],
+          ['pre_step_hook_ms', '步骤前处理'], ['after_pre_step_ms', '处理后']];
+        profileColumns(['模型 / 工具策略', ...parts.map(([, label]) => label)]);
+        byId('profileUnit').textContent = 'P50 · ms';
+        byId('profileHint').textContent = detail ? '各列独立取中位数，计时区间可能重叠。Node 诊断报告及原生模块加载可能包含在会话落盘中。事件循环活跃时间含同步 I/O，不能视为 CPU 时间。未触发或缺失的计时以横线表示。' : '引擎从 turn/start 计至 step/start。右侧五段按同一引擎时钟记录，独立取中位数。宿主就绪与事件传输的等待另见耗时页。';
+        for (const group of data.groups) {
+          const cells = addRow('profile');
+          cells[0].append(groupButton(group));
+          const trials = members(group);
+          parts.forEach(([key], i) => {
+            const values = trials.map((r) => (detail && i ? r.first_step?.details : r.first_step)?.[key]).filter(Number.isFinite).sort((a, b) => a - b);
+            const n = values.length;
+            const mid = n >> 1;
+            cells[i + 1].textContent = n ? num(n % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2) : missing;
+            if (i === 0 || detail) cells[i+1].append(make('small', num(n) + ' / ' + num(trials.length) + ' 有记录'));
+          });
+        }
+      }
+
+      function renderProfile() {
+        const timing = byId('timingView').getAttribute('aria-pressed') === 'true';
+        const totals = byId('totalView').getAttribute('aria-pressed') === 'true';
+        const table = byId('profile').closest('table');
+        table.classList.toggle('time', timing);
+        table.classList.toggle('totals', totals);
+        byId('profile').replaceChildren();
+        if (totals) return renderTotals();
+        if (byId('preflightView').getAttribute('aria-pressed') === 'true') return renderPreflight();
+        if (byId('detailView').getAttribute('aria-pressed') === 'true') return renderEngine(true);
+        if (byId('readsView').getAttribute('aria-pressed') === 'true') return renderReads();
+        if (byId('engineView').getAttribute('aria-pressed') === 'true') return renderEngine();
+        const measures = timing ? [
+          [metrics[0], byId('groupTime').textContent, 'var(--accent)'],
+          ['startup_ms', '运行时启动', '#6984a1'],
+          ['dispatch_ms', '首步前等待', '#2974b9'],
+          ['model_ms', '模型阶段', 'var(--teal)'],
+          ['approval_ms', '审批等待', '#be7413'],
+        ] : [
+          ['provider_tokens', '上报总量', 'var(--accent)'],
+          ['provider_input_tokens', '未命中输入', '#2974b9'],
+          ['cache_read_tokens', '缓存命中输入', 'var(--teal)'],
+          ['provider_output_tokens', '输出', '#be7413'],
+        ];
+        byId('profileUnit').textContent = timing ? 'P50 · ms' : 'P50 · Token';
+        byId('profileHint').textContent = (timing
+          ? '首步前等待指 dsh 就绪至收到首个步骤通知的时间。模型阶段含请求和响应等待。扣除审批后仍含运行时、工具和测试耗时。'
+          : '按模型消息上报的用量汇总。缓存命中输入指读取的缓存，输出已含推理用量。')
+          + '条形共用同一刻度，各列独立取中位数，不宜相加。横线表示缺少数据。';
+        profileColumns(['模型 / 工具策略', ...measures.map(([, label]) => label)]);
+        const samples = data.groups.flatMap((g) => measures.map(([key]) => g['p50_' + key]));
+        const ceiling = Math.max(1, ...samples.filter(Number.isFinite));
+        for (const group of data.groups) {
+          const cells = addRow('profile');
+          cells[0].append(groupButton(group));
+          measures.forEach(([key, , color], i) => {
+            const cell = cells[i + 1];
+            const value = group['p50_' + key];
+            cell.textContent = num(value);
+            if (!Number.isFinite(value)) return;
+            const track = make('div', null, 'track');
+            track.setAttribute('aria-hidden', 'true');
+            const fill = make('i');
+            fill.style.width = (100 * value / ceiling) + '%';
+            fill.style.setProperty('--bar', color);
+            track.append(fill);
+            cell.append(track);
+          });
+        }
+      }
+      byId('tokenView').hidden = scripted;
+      byId('engineView').hidden = !rows.some((r) => Number.isFinite(r.first_step?.engine_ms));
+      byId('detailView').hidden = !rows.some((r) => r.first_step?.details);
+      byId('readsView').hidden = !rows.some((r) => Number.isFinite(r.source_reads));
+      byId('preflightView').hidden = !selfCheck;
+      const views = ['timingView', 'engineView', 'detailView', 'readsView', 'preflightView', 'tokenView', 'totalView'];
+      for (const view of views) {
+        byId(view).onclick = () => {
+          for (const id of views) byId(id).setAttribute('aria-pressed', String(view === id));
+          renderProfile();
+        };
+      }
+
+      function renderGroup(group) {
+        const { model, policy, finished, accepted, acceptance_rate: rate } = group;
+        const subset = members(group);
+        const cells = addRow('groups');
+        cells[0].append(groupButton(group));
+        const label = make('div', null, 'rate');
+        label.append(make('b', percent(rate)), make('small', accepted + ' / ' + finished));
+        cells[1].append(label);
+        if (rate != null) {
+          const track = make('div', null, 'track');
+          const fill = make('i');
+          fill.style.width = (100 * rate) + '%';
+          track.append(fill);
+          cells[1].append(track);
+        }
+        if (finished < group.planned) cells[1].append(make('small', '计划 ' + group.planned + ' 次', 'warn'));
+        cells[2].append(make('b', finished ? num(group.public_only) : missing, group.public_only ? 'warn pill' : ''));
+        const checked = subset.filter((r) => r.oracle_status != null).length;
+        const conflicts = group.reference_conflicts;
+        if (checked && conflicts > 0) {
+          const pick = make('button', num(conflicts), 'conflict');
+          pick.setAttribute('aria-label', [model, policy, '查看参考复测冲突'].join(' '));
+          pick.onclick = () => drillDown({ model, policy, oracle_status: 'reference_conflict' });
+          cells[3].append(pick);
+        } else {
+          cells[3].textContent = checked ? num(conflicts) : missing;
+        }
+        if (checked) cells[3].append(make('small', '复测 ' + num(checked) + ' 次'));
+        metrics.forEach((name, i) => {
+          const count = subset.filter((row) => row[name] != null).length;
+          const cell = cells[i + 4];
+          cell.textContent = num(group['p50_' + name]);
+          if (count && count < finished) cell.append(make('small', count + ' 次有值'));
+        });
+        cells[8].textContent = group.total_cost ?? missing;
+        cells[9].textContent = num(group.p50_patch_lines_accepted);
+      }
+      byId('paired').hidden = !data.pairs.length;
+      function renderPair(pair) {
+        const cells = addRow('pairs');
+        const fixed = pair.axis === 'model' ? '固定策略 ' + pair.policy : '固定模型 ' + pair.model;
+        cells[0].append(pair.left + ' → ' + pair.right, make('small', fixed));
+        if (pair.axis === 'policy' && [pair.left, pair.right].includes('self-check')) {
+          cells[0].append(make('small', '自检组使用独立提示词，比较整体策略'));
+        } else if (['matched-v1', 'self-check-v1'].includes(data.prompt_mode)
+                   && pair.matched && Number.isFinite(pair.same_prompt)) {
+          const same = num(pair.same_prompt) + ' / ' + num(pair.matched);
+          cells[0].append(make('small', '提示词指纹一致 ' + same, pair.same_prompt < pair.matched ? 'warn' : ''));
+        }
+        [pair.matched, pair.left_wins, pair.right_wins, pair.both_accepted, pair.both_failed,
+          pair.both_accepted ? pair.same_accepted_patch : null].forEach((n, i) => {
+          cells[i + 1].textContent = num(n);
+        });
+        metrics.forEach((key, i) => {
+          const { median_delta: delta, pairs } = pair.right_minus_left[key] ?? {};
+          const cell = cells[i + 7];
+          cell.textContent = (delta > 0 ? '+' : '') + num(delta);
+          if (pairs && pairs < pair.matched) cell.append(make('small', pairs + ' 对有值'));
+        });
+      }
+
+      const statusNames = {
+        accepted: '验收通过', acceptance_failed: '隐藏验收失败', repair_failed: '修复失败',
+        missing_original_tests: '原测试缺失', missing_regression: '缺回归测试', weak_regression: '回归无效',
+        baseline_error: '基线错误', baseline_timeout: '基线超时', baseline_empty: '无测试',
+        baseline_skipped: '测试跳过', no_reproducible_failure: '未复现',
+        runner_error: '执行器错误', runtime_error: '运行时错误', runtime_timeout: '运行超时',
+        turn_incomplete: '轮次未完成', incomplete: '未完成', interrupted: '已中断',
+        approval_denied: '审批未通过', approval_timeout: '审批超时', scope_violation: '修改越界',
+        invalid_evidence: '验收证据不全', error: '错误',
+      };
+      const statusName = (s) => Object.hasOwn(statusNames, s) ? statusNames[s] : s;
+      const titles = new Map(cases.map((item) => [item.id, item.title]));
+      if (selfCheck) byId('status').add(new Option('曾被自检拦截', 'preflight_blocked'));
+      for (const status of new Set(rows.map((row) => row.status))) {
+        byId('status').add(new Option(statusName(status), status));
+      }
+      for (const [id, title] of titles) byId('case').add(new Option(id + ' · ' + title, id));
+      for (const model of models) byId('model').add(new Option(model, model));
+      for (const policy of policies) byId('policy').add(new Option(policy, policy));
+      const diagnoses = new Map([
+        ['reference_conflict', '参考冲突'], ['passed_reference', '参考通过'],
+        ['inconclusive', '无法判定'], ['unobserved', '无复测记录'],
+      ]);
+      const diagnosis = (row) => row.oracle_status ?? 'unobserved';
+      for (const [value, label] of diagnoses) byId('oracle_status').add(new Option(label, value));
+
+      function renderRow(row) {
+        const cells = addRow('rows');
+        if (publicOnly(row)) cells[0].parentElement.className = 'miss';
+        cells[0].append(row.case + ' · #' + row.repeat, make('small', titles.get(row.case)));
+        cells[1].append(row.model, make('small', row.policy));
+        if (row.policy === 'self-check') {
+          const counters = Number.isFinite(row.preflight_checked)
+            ? '自检 ' + num(row.preflight_checked) + ' 次，拦截 ' + num(row.preflight_blocked) + ' 次'
+            : '自检记录缺失';
+          cells[1].append(make('small', counters, row.preflight_blocked > 0 ? 'warn' : ''));
+        }
+        const result = make('span', statusName(row.status), row.accepted ? 'pill good' : 'pill bad');
+        result.title = row.status;
+        cells[2].append(result);
+        [row.public_pass, row.hidden_pass, row.regression_pass].forEach((pass, index) => {
+          const cell = cells[index + 3];
+          cell.textContent = pass == null ? missing : pass ? '通过' : '失败';
+          if (pass != null) cell.className = pass ? 'good' : 'bad';
+        });
+        const diagnostic = diagnoses.get(row.oracle_status);
+        cells[6].textContent = diagnostic ?? missing;
+        if (diagnostic) cells[6].title = row.oracle_status;
+        if (diagnostic && Number.isFinite(row.oracle_ms)) cells[6].append(make('small', num(row.oracle_ms) + ' ms'));
+        if (row.oracle_status === 'reference_conflict') cells[6].className = 'warn';
+        metrics.forEach((name, i) => { cells[i + 7].textContent = num(row[name]); });
+        if (Number.isFinite(row.first_step?.pre_step_hook_ms)) {
+          cells[7].append(make('small', '步骤前 ' + num(row.first_step.pre_step_hook_ms) + ' ms'));
+        }
+        if (Number.isFinite(row.source_reads)) {
+          cells[8].append(make('small', '读源码 ' + num(row.source_reads)));
+          if (row.reread_sources) cells[9].append(make('small', '回读 ' + num(row.reread_sources) + ' 个文件'));
+        }
+        cells[11].textContent = row.cost ?? missing;
+        cells[12].textContent = num(row.patch_lines);
+        if (typeof row.trace === 'string' && /^runs\/[0-9]{4}\/trace\.html$/.test(row.trace)) {
+          const link = make('a', '查看');
+          link.href = row.trace;
+          link.setAttribute('aria-label', [row.case, row.repeat, row.model, row.policy, '查看轨迹'].join(' '));
+          cells[13].append(link);
+        } else {
+          cells[13].textContent = missing;
+        }
+      }
+
+      const fields = ['case', 'model', 'policy'];
+      const pageSize = 50;
+      let page = 0;
+      function renderDetails(nextPage = 0) {
+        const status = byId('status').value;
+        const oracle = byId('oracle_status').value;
+        const filtered = rows.filter((row) => {
+          if (oracle && diagnosis(row) !== oracle) return false;
+          if (fields.some((key) => byId(key).value && byId(key).value !== row[key])) return false;
+          if (status === 'failures') return !row.accepted;
+          if (status === 'preflight_blocked') return row.preflight_blocked > 0;
+          if (status === 'public_only') return publicOnly(row);
+          return !status || row.status === status;
+        });
+        const count = filtered.length;
+        page = nextPage;
+        byId('count').textContent = num(count) + ' / ' + num(rows.length) + ' 条';
+        byId('rows').replaceChildren();
+        filtered.slice(page * pageSize, (page + 1) * pageSize).forEach(renderRow);
+        byId('empty').hidden = count > 0;
+        byId('empty').textContent = rows.length ? '没有符合筛选条件的记录' : '尚未记录运行结果';
+        byId('pages').hidden = count <= pageSize;
+        byId('prev').disabled = !page;
+        byId('next').disabled = (page + 1) * pageSize >= count;
+        byId('page').textContent = '第 ' + (page + 1) + ' / ' + Math.ceil(count / pageSize) + ' 页';
+      }
+      function drillDown(filters, nextPage = 0) {
+        if (filters) {
+          for (const key of [...fields, 'status', 'oracle_status']) byId(key).value = filters[key] ?? '';
+        }
+        renderDetails(nextPage);
+        byId('rowHeading').focus({ preventScroll: true });
+        byId('records').scrollIntoView();
+      }
+      byId('filters').onchange = () => renderDetails();
+      byId('reset').onclick = () => drillDown({});
+      byId('prev').onclick = () => drillDown(null, page - 1);
+      byId('next').onclick = () => drillDown(null, page + 1);
+      function renderTimes() {
+        const exclude = byId('exclude').checked;
+        const label = exclude ? '扣除审批后' : '总耗时';
+        metrics[0] = exclude ? 'active_ms' : 'elapsed_ms';
+        byId('groupTime').textContent = byId('rowTime').textContent = label;
+        byId('pairTime').textContent = exclude ? '扣除审批后差值' : '总耗时差';
+        byId('scope').textContent = '分组、配对和明细' + (exclude ? '已扣除审批等待' : '使用含审批等待的总耗时');
+        renderProfile();
+        byId('groups').replaceChildren();
+        data.groups.forEach(renderGroup);
+        byId('pairs').replaceChildren();
+        data.pairs.forEach(renderPair);
+        renderDetails(page);
+      }
+      byId('exclude').onchange = renderTimes;
+      renderTimes();
+
+      function setting(key, value) {
+        byId('config').append(make('dt', key), make('dd', value));
+      }
+      const env = environment;
+      setting('版本', ['ForgeCode ' + env.forgecode, 'SDK ' + env.sdk, 'dsh ' + env.runtime,
+        'Python ' + env.python, env.pytest && 'pytest ' + env.pytest, env.system, env.machine].filter(Boolean).join(' · '));
+      setting('运行顺序', data.schedule_version ?? '未记录调度版本');
+      setting('提示词', data.prompt_mode ?? '未记录提示词版本');
+      if (Number.isFinite(data.reread_probability)) setting('完整回读概率假设', percent(data.reread_probability));
+      setting('技能目录', data.skip_skills == null ? '未记录' : (data.skip_skills ? '评测停用 tool-skill' : 'dsh 默认'));
+      if (data.timeout) setting('运行参数', '超时 ' + num(data.timeout) + ' 秒 · 最多 ' + data.max_attempts + ' 轮修复');
+      for (const [model, prices] of Object.entries(data.prices ?? {})) {
+        const rates = ['input_rate', 'output_rate', 'cache_read_rate', 'cache_write_rate'].map((k) => prices[k] ?? missing);
+        setting(model + ' 每百万 Token 单价', '输入 / 输出 / 缓存读 / 缓存写　' + rates.join(' / '));
+      }
+      if (env.implementation_sha256) setting('实现 SHA-256', env.implementation_sha256);
+      for (const item of cases) setting(item.id, item.fingerprint);
+    </script>
+  </body>
+</html>

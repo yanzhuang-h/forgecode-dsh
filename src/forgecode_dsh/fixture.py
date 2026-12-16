@@ -22,6 +22,10 @@ _BUG = """        if call["is_error"]:
             continue
         executions += int(call["started"])
         successes += 1"""
+# The retry demo first counts every request, including cancellations.
+_PARTIAL = """        executions += 1
+        if not call["is_error"]:
+            successes += 1"""
 _FIX = """        if call["started"]:
             executions += 1
             if not call["is_error"]:
@@ -98,22 +102,59 @@ def create_fixture(project: Path, acceptance: Path) -> None:
     (acceptance / "test_metrics.py").write_text(_ACCEPTANCE, encoding="utf-8")
 
 
+def _history(messages):
+    """Pair each user prompt with the number of preceding tool results."""
+    prompts, results = [], []
+    for message in messages:
+        if message.get("role") != "user":
+            continue
+        content = message["content"]
+        if isinstance(content, str):
+            prompts.append((len(results), content))
+            continue
+        tools = [block for block in content if block.get("type") == "tool_result"]
+        if tools:
+            results.extend(tools)
+            continue
+        # dsh appends system reminders to the user prompt as separate blocks.
+        if content and content[0].get("type") == "text":
+            prompts.append((len(results), content[0]["text"]))
+    return prompts, results
+
+
 def _next_block(messages: list[dict]) -> dict:
     """Derive progress from the request so a retried POST repeats the same decision."""
+    prompts, results = _history(messages)
+    retry = bool(
+        prompts
+        and prompts[0][0] == 0
+        and "ForgeCode demo scenario: retry" in prompts[0][1].splitlines()
+    )
     steps = [
-        ("glob", {"pattern": "calculator.py"}),
-        ("read", {"file_path": TARGET}),
-        ("edit", {"file_path": TARGET, "old_string": _BUG, "new_string": _FIX}),
-        ("write", {"file_path": NEW_TEST, "content": _REGRESSION}),
+        ("glob-1", {"pattern": "calculator.py"}),
+        ("read-1", {"file_path": TARGET}),
+        (
+            "edit-1",
+            {"file_path": TARGET, "old_string": _BUG, "new_string": _PARTIAL if retry else _FIX},
+        ),
+        ("write-1", {"file_path": NEW_TEST, "content": _REGRESSION}),
     ]
-    results = [
-        block
-        for message in messages
-        if message.get("role") == "user" and isinstance(message.get("content"), list)
-        for block in message["content"]
-        if block.get("type") == "tool_result"
-    ]
-    expected = [f"{name}-1" for name, _ in steps[: len(results)]]
+    if retry and len(prompts) > 1:
+        count, feedback = prompts[1]
+        evidence = (
+            "ForgeCode host verification for attempt 1",
+            "FAILED tests/test_calculator.py::test_cancelled_before_dispatch",
+            "assert (1, 1, 0) == (1, 0, 0)",
+        )
+        if len(prompts) != 2 or count != len(steps) or not all(s in feedback for s in evidence):
+            return {"type": "text", "text": "Stopped without the expected host test evidence."}
+        steps.extend(
+            [
+                ("read-2", {"file_path": TARGET}),
+                ("edit-2", {"file_path": TARGET, "old_string": _PARTIAL, "new_string": _FIX}),
+            ]
+        )
+    expected = [call_id for call_id, _ in steps[: len(results)]]
     if [b.get("tool_use_id") for b in results] != expected:
         return {"type": "text", "text": "Stopped due to unexpected tool history."}
     for name, result in zip(expected, results):
@@ -121,10 +162,11 @@ def _next_block(messages: list[dict]) -> dict:
             return {"type": "text", "text": f"Stopped after {name} failed or was denied."}
     if len(results) == len(steps):
         return {"type": "text", "text": "Updated the counter and added a regression test."}
-    tool, arguments = steps[len(results)]
+    call_id, arguments = steps[len(results)]
+    tool = call_id.split("-")[0]
     if tool in REASONS:
         arguments.update(sandbox_permissions="workspace-write", justification=REASONS[tool])
-    return {"type": "tool_use", "name": tool, "id": f"{tool}-1", "input": arguments}
+    return {"type": "tool_use", "name": tool, "id": call_id, "input": arguments}
 
 
 def _events(model: str, block: dict) -> Iterator[dict]:
@@ -157,7 +199,7 @@ class _Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 4 * 1024 * 1024:
                 raise ValueError
             request = json.loads(self.rfile.read(length))
-            block = _next_block(request["messages"])
+            block = (self.server.block_handler or _next_block)(request["messages"])
         except (KeyError, AttributeError, TypeError, ValueError):
             self.send_error(400)
             return
@@ -170,9 +212,10 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def scripted_model() -> Iterator[str]:
+def scripted_model(*, block_handler=None) -> Iterator[str]:
     """Serve a deterministic Messages endpoint for the synthetic demo only."""
     with ThreadingHTTPServer(("127.0.0.1", 0), _Handler) as server:
+        server.block_handler = block_handler
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         thread.start()
         try:

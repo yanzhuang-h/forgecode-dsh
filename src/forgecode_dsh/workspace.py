@@ -1,14 +1,14 @@
-"""Build an isolated chat snapshot from committed UTF-8 code and review later edits."""
+"""Build an isolated chat snapshot of eligible tracked files and review later edits."""
 
 import os
 import re
 import shutil
 import stat
-import subprocess
 from pathlib import Path
 
+from .checkout import read_working_file, tracked_files
 from .fixture import create_fixture
-from .project import MAX_BYTES, MAX_FILES
+from .project import MAX_BYTES, MAX_FILES, git_read
 
 MAX_FILE_BYTES = 256 * 1024
 _EXTENSIONS = {".py", ".js", ".ts", ".jsx", ".tsx", ".md", ".rs", ".go", ".java", ".css", ".html"}
@@ -45,32 +45,15 @@ def _limit(count: int, total: int) -> None:
         raise ValueError("Chat supports at most 250 files and 4 MiB of text.")
 
 
-def _git(repo: Path, *args: str) -> bytes:
-    # Pin the repository and disallow fetching missing objects in a partial clone.
-    env = {
-        "PATH": os.environ.get("PATH", os.defpath),
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_NO_LAZY_FETCH": "1",
-        "GIT_ALLOW_PROTOCOL": "",
-    }
-    try:
-        return subprocess.check_output(
-            ["git", "--no-replace-objects", "-C", str(repo), *args],
-            env=env,
-            stderr=subprocess.DEVNULL,
-            timeout=15,
-        )
-    except subprocess.SubprocessError as exc:
-        raise ValueError("Could not read committed HEAD from the local repository.") from exc
-
-
-def _export(repo: Path, base: Path) -> str:
-    if _git(repo, "rev-parse", "--show-prefix").strip():
+def _export(repo: Path, base: Path, working_tree: bool) -> str:
+    if git_read(repo, "rev-parse", "--show-prefix").strip():
         raise ValueError("Choose the repository root.")
-    commit = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip().decode()
-    listing = _git(repo, "ls-tree", "-r", "-z", "-l", commit)
-    total = count = 0
+    commit = git_read(repo, "rev-parse", "--verify", "HEAD^{commit}").strip().decode()
+    listing = git_read(repo, "ls-tree", "-r", "-z", "-l", commit)
+    # Only eligible HEAD paths may be read from disk, and only while still tracked.
+    tracked = tracked_files(repo) if working_tree else None
+    files = {}
+    total = 0
     for entry in listing.split(b"\0"):
         if not entry:
             continue
@@ -81,23 +64,34 @@ def _export(repo: Path, base: Path) -> str:
         name = os.fsdecode(raw)
         if not allowed_path(name):
             continue
-        data = _git(repo, "cat-file", "blob", oid.decode())
+        data = git_read(repo, "cat-file", "blob", oid.decode())
         if not _text(data):
             continue
-        count += 1
+        executable = mode == b"100755"
+        if tracked is not None:
+            if raw not in tracked:
+                raise ValueError("A selected HEAD file is no longer tracked as a regular file.")
+            data, executable = read_working_file(repo, name, MAX_FILE_BYTES)
+            if not _text(data):
+                raise ValueError("Working tree files must be UTF-8 text.")
         total += len(data)
-        _limit(count, total)
+        _limit(len(files) + 1, total)
+        files[name] = data, executable
+    if not files:
+        raise ValueError("No supported code or Markdown files in committed HEAD.")
+    # Validate all inputs before persisting any uncommitted data.
+    for name, (data, executable) in files.items():
         path = base / name
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_bytes(data)
-        path.chmod(0o755 if mode == b"100755" else 0o644)
-    if not count:
-        raise ValueError("No supported code or Markdown files in committed HEAD.")
+        path.chmod(0o755 if executable else 0o644)
     return commit
 
 
-def prepare_chat(repo: Path | None, root: Path) -> str:
+def prepare_chat(repo: Path | None, root: Path, *, working_tree: bool = False) -> str:
     """Populate a/ and b/ in a fresh directory. The original repository stays untouched."""
+    if working_tree and repo is None:
+        raise ValueError("--working-tree requires a repository.")
     if repo is not None and root.resolve().is_relative_to(repo.resolve()):
         raise ValueError("Choose a chat workspace outside the repository.")
     if root.is_symlink() or not root.is_dir() or any(root.iterdir()):
@@ -110,7 +104,7 @@ def prepare_chat(repo: Path | None, root: Path) -> str:
         create_fixture(base, acceptance)
         commit = "sample"
     else:
-        commit = _export(repo, base)
+        commit = _export(repo, base, working_tree)
     shutil.copytree(base, root / "b")
     return commit
 

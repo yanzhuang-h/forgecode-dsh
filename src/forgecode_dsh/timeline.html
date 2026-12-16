@@ -1,0 +1,1215 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>ForgeCode · 执行轨迹</title>
+    <style>
+      :root {
+        --ink: #172538;
+        --muted: #617088;
+        --line: #dce3ec;
+        --soft: #f3f6fa;
+        --accent: #5144cd;
+        --teal: #067762;
+        --red: #b53b40;
+        --mono: ui-monospace, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f4f6fa;
+        color: var(--ink);
+        font:
+          14px/1.55 'Segoe UI',
+          'Microsoft YaHei',
+          system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      header {
+        background: #142338;
+        color: white;
+      }
+      .wrap {
+        width: min(1300px, 94%);
+        margin: auto;
+      }
+      .head,
+      .row,
+      .selector,
+      .badge,
+      .brand,
+      .tabs,
+      .leg {
+        display: flex;
+        align-items: center;
+      }
+      .head,
+      .row {
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .head {
+        min-height: 60px;
+      }
+      .brand {
+        font-size: 19px;
+        font-weight: 700;
+        gap: 10px;
+        letter-spacing: -0.35px;
+      }
+      .brand span {
+        font-size: 13px;
+        font-weight: 400;
+        color: #c1cedf;
+        letter-spacing: 0.25px;
+        border-left: 1px solid #435168;
+        margin-left: 8px;
+        padding-left: 18px;
+      }
+      .badge,
+      .leg {
+        font-size: 12px;
+        gap: 7px;
+      }
+      .badge {
+        color: #dde8f5;
+      }
+      main {
+        padding: 26px 0 40px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 26px;
+        letter-spacing: -0.5px;
+        line-height: 1.3;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      h3 {
+        font-size: 14px;
+      }
+      p,
+      small,
+      .muted {
+        color: var(--muted);
+      }
+      p {
+        font-size: 13px;
+      }
+      .subtitle {
+        margin-top: 7px;
+      }
+      .title {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .pill {
+        font-weight: 600;
+        font-size: 12px;
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        border-radius: 6px;
+        padding: 3px 9px;
+        color: #485874;
+        background: #edf1f6;
+      }
+      .good {
+        background: #e2f6ee;
+        color: var(--teal);
+      }
+      .bad {
+        color: var(--red);
+        background: #ffeded;
+      }
+      .neutral {
+        color: var(--accent);
+        background: #efedff;
+      }
+      button,
+      select {
+        cursor: pointer;
+        font: inherit;
+        color: inherit;
+        border: 0;
+        border-radius: 6px;
+        background: white;
+        padding: 6px 11px;
+        font-size: 13px;
+      }
+      button:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #9587ff;
+        outline-offset: 2px;
+      }
+      button:hover {
+        background: #eff1fc;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .tabs,
+      .selector {
+        gap: 4px;
+        flex-wrap: wrap;
+        max-height: 100px;
+        overflow: auto;
+        background: #e6ebf3;
+        padding: 4px;
+        border-radius: 9px;
+      }
+      .tabs button,
+      .selector button {
+        color: #53647b;
+        font-weight: 500;
+        background: transparent;
+        padding: 5px 15px;
+      }
+      .tabs button[aria-pressed='true'],
+      .selector button[aria-pressed='true'] {
+        background: #fff;
+        color: var(--accent);
+        box-shadow: 0 1px 4px #1725381f;
+        font-weight: 650;
+      }
+      .card {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        box-shadow: 0 2px 4px #14233803;
+        min-width: 0;
+      }
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        margin: 20px 0 16px;
+        padding: 17px 0;
+      }
+      .kpi {
+        border-right: 1px solid var(--line);
+        padding: 0 21px;
+      }
+      .kpi:last-child {
+        border: 0;
+      }
+      .kpi strong {
+        display: block;
+        overflow-wrap: anywhere;
+        font-weight: 650;
+        font-size: 26px;
+        letter-spacing: -0.7px;
+        margin: 3px 0;
+        line-height: 1.4;
+      }
+      .kpi small {
+        font-size: 12px;
+      }
+      .kpi strong small {
+        margin-left: 6px;
+        font-size: 13px;
+        font-weight: 400;
+        letter-spacing: 0;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        display: inline-block;
+        background: var(--c, #64d4c3);
+        border-radius: 50%;
+        flex: none;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 2.2fr) minmax(290px, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .stack {
+        display: grid;
+        gap: 16px;
+        min-width: 0;
+      }
+      .panel {
+        padding: 18px 20px;
+      }
+      .chart {
+        margin: 21px 3px 12px 0;
+      }
+      .lane {
+        display: grid;
+        grid-template-columns: 83px 1fr 65px;
+        align-items: center;
+        height: 35px;
+        font-size: 12px;
+      }
+      .lane .leg {
+        color: #384961;
+      }
+      .rail {
+        position: relative;
+        height: 100%;
+        background: linear-gradient(to right, #edf0f5 1px, transparent 1px) left top/25% 100%;
+        border-right: 1px solid #edf0f5;
+      }
+      .bar {
+        background: var(--c);
+        position: absolute;
+        top: 8px;
+        height: 19px;
+        border-radius: 4px;
+        min-width: 4px;
+        padding: 0;
+        box-shadow: inset 0 0 0 1px #ffffff80;
+      }
+      .bar:hover,
+      .bar.focus {
+        background: var(--c);
+        box-shadow:
+          0 0 0 2px #fff,
+          0 0 0 4px var(--c);
+        z-index: 3;
+      }
+      .bar.alert {
+        background: repeating-linear-gradient(-45deg, var(--c) 0 4px, #bc454a 4px 7px);
+      }
+      .axis {
+        position: relative;
+        margin: 0 65px 7px 83px;
+        height: 17px;
+        color: var(--muted);
+        font: 11px var(--mono);
+      }
+      .axis span {
+        position: absolute;
+        white-space: nowrap;
+        transform: translateX(-50%);
+      }
+      .lane .number {
+        text-align: right;
+        color: #5a6a83;
+        font: 12px var(--mono);
+      }
+      .note {
+        font-size: 12px;
+        color: #687991;
+        line-height: 1.65;
+      }
+      .flow {
+        margin-top: 16px;
+        display: grid;
+        gap: 8px;
+      }
+      .flow.job {
+        max-height: 320px;
+        overflow: auto;
+      }
+      .round {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 35px 1fr auto;
+        gap: 9px;
+        align-items: center;
+        padding: 10px;
+        background: #f6f8fc;
+        text-align: left;
+      }
+      .round b {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        color: #485672;
+        background: #e7edf6;
+        border-radius: 8px;
+        font: 600 14px var(--mono);
+      }
+      .round small {
+        display: block;
+        margin-top: 2px;
+        font-size: 11px;
+      }
+      .round[aria-pressed='true'] {
+        box-shadow: inset 0 0 0 1px var(--accent);
+      }
+      .section {
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+        margin-top: 15px;
+      }
+      .kv {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-top: 9px;
+        font-size: 13px;
+        color: #5c6d84;
+      }
+      .kv b {
+        color: var(--ink);
+        font: 500 13px var(--mono);
+        overflow-wrap: anywhere;
+        text-align: right;
+      }
+      #budgetRows {
+        max-height: 255px;
+        overflow: auto;
+        margin: 10px 0;
+      }
+      .budget {
+        display: grid;
+        grid-template-columns: auto 1fr 2fr 1.6fr;
+        gap: 12px;
+        align-items: start;
+        border-top: 1px solid var(--line);
+        padding: 10px 0;
+        overflow-wrap: anywhere;
+      }
+      .budget b {
+        display: block;
+        margin: 2px 0;
+      }
+      .budget progress {
+        display: block;
+        width: 100%;
+        max-width: 190px;
+        height: 6px;
+        margin: 5px 0;
+        accent-color: var(--accent);
+      }
+      .events {
+        overflow: hidden;
+      }
+      .events .row {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      select {
+        border: 1px solid var(--line);
+        margin-left: 5px;
+      }
+      .list {
+        max-height: 435px;
+        overflow: auto;
+      }
+      .item {
+        display: grid;
+        width: 100%;
+        grid-template-columns: 53px 1.6fr 1fr 1fr 1fr;
+        padding: 11px 20px;
+        align-items: center;
+        gap: 8px;
+        border-bottom: 1px solid #eff2f7;
+        text-align: left;
+        border-radius: 0;
+      }
+      .item span {
+        font-size: 12px;
+      }
+      .item .mono,
+      .mono {
+        font: 12px var(--mono);
+      }
+      .item span:nth-last-child(-n + 2) {
+        text-align: right;
+      }
+      .item.label {
+        color: #63728a;
+        background: #f7f9fc;
+        font-weight: 500;
+      }
+      .item[aria-pressed='true'] {
+        background: #efeeff;
+        box-shadow: inset 3px 0 var(--accent);
+      }
+      .item .leg {
+        font-size: 13px;
+      }
+      .item .warn {
+        color: var(--red);
+      }
+      .item .ok {
+        color: var(--teal);
+      }
+      .item:focus-visible {
+        outline-offset: -3px;
+      }
+      .detail {
+        overflow-wrap: anywhere;
+      }
+      .detail h3 {
+        margin-top: 12px;
+        font-size: 16px;
+      }
+      .detail p {
+        margin-top: 12px;
+        line-height: 1.8;
+      }
+      .tip {
+        font-size: 12px;
+        line-height: 1.7;
+        margin-top: 12px;
+        color: #51627c;
+        padding: 12px;
+        background: #f3f6fb;
+        border-radius: 8px;
+      }
+      footer {
+        padding: 20px 0 0;
+        font-size: 12px;
+        color: #62758d;
+        text-align: center;
+      }
+      @media (min-width: 960px) {
+        .aside {
+          position: sticky;
+          top: 12px;
+        }
+      }
+      @media (max-width: 950px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .aside {
+          grid-template-columns: 1fr 1fr;
+        }
+        .kpis {
+          grid-template-columns: repeat(3, 1fr);
+          row-gap: 18px;
+        }
+        .kpi:nth-child(3) {
+          border: 0;
+        }
+      }
+      @media (max-width: 580px) {
+        .wrap {
+          width: 94%;
+        }
+        .budget {
+          grid-template-columns: 1fr 1fr;
+        }
+        .badge {
+          font-size: 11px;
+        }
+        .brand span {
+          display: none;
+        }
+        .kpis {
+          grid-template-columns: repeat(2, 1fr);
+          padding: 14px 0;
+        }
+        .kpi,
+        .panel {
+          padding: 0 13px;
+        }
+        .kpi:nth-child(2n) {
+          border: 0;
+        }
+        .kpi:nth-child(3) {
+          border-right: 1px solid var(--line);
+        }
+        .panel {
+          padding-block: 14px;
+        }
+        .aside {
+          grid-template-columns: 1fr;
+        }
+        .lane {
+          grid-template-columns: 68px 1fr 52px;
+        }
+        .lane .leg {
+          font-size: 11px;
+        }
+        .axis {
+          margin: 0 52px 7px 68px;
+        }
+        .axis span:nth-child(even) {
+          display: none;
+        }
+        .item {
+          padding: 11px;
+          grid-template-columns: 33px 1.3fr 1fr 0.85fr;
+          gap: 4px;
+        }
+        .item span:nth-last-child(2) {
+          display: none;
+        }
+        .item .leg {
+          font-size: 12px;
+        }
+        .events .row {
+          padding: 13px;
+        }
+        .title h1 {
+          font-size: 23px;
+        }
+        .kpi strong {
+          font-size: 23px;
+        }
+        .selector button {
+          padding: 5px 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="head wrap">
+        <div class="brand">
+          <svg width="29" height="29" viewBox="0 0 30 30" aria-hidden="true">
+            <path d="M3 3h25l-5 6H3zM3 12h17l-5 6H3z" fill="#a8a4ff" />
+            <path d="M3 21h10l-5 6H3z" fill="#61e2c0" />
+          </svg>
+          ForgeCode <span>执行分析</span>
+        </div>
+        <div class="badge"><i class="dot"></i> 本地报告 · 可离线查看</div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="row">
+        <div>
+          <div class="title">
+            <h1 id="title"></h1>
+            <span id="status" class="pill"></span>
+          </div>
+          <p id="sub" class="subtitle"></p>
+        </div>
+        <div id="sets"></div>
+      </div>
+      <div class="kpis card" id="stats"></div>
+      <div class="grid">
+        <div class="stack">
+          <section class="card panel">
+            <div class="row">
+              <h2>执行时间线</h2>
+              <div id="rounds"></div>
+            </div>
+            <div class="chart" id="chart"></div>
+            <p id="chartNote" class="note">
+              各行可以重叠，同一行按时间区间合并统计。模型区间包含步骤准备时间。斜纹表示异常或未通过。选择色块查看详情。
+            </p>
+          </section>
+          <section class="card panel" id="budgets" hidden>
+            <div class="row">
+              <h2>上下文与工具输出</h2>
+              <span class="pill neutral">Token 估算</span>
+            </div>
+            <div id="budgetRows"></div>
+            <p class="note">
+              预算仅限附件。提示词含附件和本轮指令，不含历史消息。工具输出仅统计有记录的 read、grep、glob 结果。模型上报用量单独列出。
+            </p>
+          </section>
+          <section class="card events">
+            <div class="row">
+              <h2>事件明细 <small id="count"></small></h2>
+              <div>
+                <select id="type" aria-label="筛选事件类型"></select
+                ><select id="outcome" aria-label="筛选事件状态">
+                  <option value="all">所有状态</option>
+                  <option value="issues">仅看异常</option>
+                </select>
+              </div>
+            </div>
+            <div class="item label">
+              <span id="roundLabel">轮次</span><span>阶段 / 操作</span><span>结果</span><span>起点</span
+              ><span>耗时</span>
+            </div>
+            <div id="list" class="list"></div>
+          </section>
+        </div>
+        <div class="stack aside">
+          <section class="card panel">
+            <div class="row">
+              <h2 id="flowTitle">轮次结果</h2>
+              <small id="n"></small>
+            </div>
+            <div class="flow" id="flow"></div>
+            <div id="hint" class="tip"></div>
+          </section>
+          <section class="card panel detail" id="detail"></section>
+          <section class="card panel">
+            <h2>模型上报用量</h2>
+            <div id="usage"></div>
+            <p class="note section" id="rates"></p>
+          </section>
+        </div>
+      </div>
+      <footer>
+        ForgeCode · dsh　 /　仅显示匿名事件、计数和相对时间　 /　工具请求量不代表执行函数入口次数
+      </footer>
+    </main>
+    <script id="data" type="application/json">
+      __TRACE_PAYLOAD__
+    </script>
+    <script>
+      'use strict';
+      const data = JSON.parse(document.getElementById('data').textContent);
+      const el = (id) => document.getElementById(id);
+      const chartNote = el('chartNote').textContent.trim();
+      const roles = {
+        baseline: ['基线测试', '#11917c'],
+        source: ['源码审阅', '#6252d5'],
+        tests: ['测试审阅', '#218ac1'],
+        lead: ['汇总结论', '#415372'],
+      };
+      const groups = {
+        agent: ['Agent', '#415372'],
+        runtime: ['运行时', '#7971cb'],
+        host: ['宿主', '#93a4bf'],
+        context: ['上下文', '#a453a6'],
+        step: ['步骤', '#97a4e3'],
+        model: ['模型', '#6252d5'],
+        tool: ['工具', '#218ac1'],
+        approval: ['审批', '#d58a1a'],
+        pytest: ['测试', '#11917c'],
+      };
+      const names = {
+        turn: 'Agent 轮次',
+        start: '启动',
+        resume: '恢复',
+        reuse: '复用',
+        prepare: '准备副本',
+        review: '审查修改',
+        delivery: '交付检查',
+        dispatch: '就绪至首步',
+        prompt: '本轮提示词',
+        step: '步骤',
+        message: '模型消息',
+        attempt: '未提交尝试',
+        before: '基线测试',
+        after: '修改后复测',
+        acceptance: '独立验收',
+        regression_before: '旧版回归',
+        regression_after: '新版回归',
+        chat: '会话测试',
+        unknown: '未知',
+      };
+      const statuses = {
+        running: '运行中',
+        paused: '已暂停',
+        cancelled: '已取消',
+        accepted: '验收通过',
+        ok: '完成',
+        completed: '已完成',
+        failed: '未通过',
+        expected_failure: '预期失败',
+        error: '错误',
+        runtime_error: '运行时错误',
+        rejected: '拒绝',
+        'allowed-once': '单次批准',
+        interrupted: '已中断',
+        incomplete: '未完成',
+        timeout: '超时',
+        approval_denied: '审批拒绝',
+        approval_timeout: '审批超时',
+        runtime_timeout: '运行超时',
+        scope_violation: '修改越界',
+        workspace_changed: '工作区变化',
+        repair_failed: '修复失败',
+        no_reproducible_failure: '未复现',
+        baseline_error: '基线错误',
+        baseline_empty: '无测试',
+        baseline_skipped: '测试跳过',
+        baseline_timeout: '基线超时',
+        missing_regression: '缺回归用例',
+        weak_regression: '回归无效',
+        acceptance_failed: '验收失败',
+        retrying: '准备重试',
+        patch_conflict: '补丁冲突',
+        turn_incomplete: '轮次未完成',
+        missing_original_tests: '用例缺失',
+        unknown: '未知',
+      };
+      const roundLabel = (a) =>
+        a.role ? a.number + ' · ' + roles[a.role][0] : '第 ' + a.number + ' 轮';
+      const label = (s) =>
+        (s.kind === 'role' ? roundLabel(s) : names[s.name] || s.name) +
+        (s.kind === 'approval' ? ' 审批' : '') +
+        (s.kind === 'step' ? ' ' + s.step : '');
+      const ms = (n) => (n == null ? '—' : n >= 1000 ? (n / 1000).toFixed(2) + ' s' : n + ' ms');
+      const num = (n) => (Number.isSafeInteger(n) ? n.toLocaleString('zh-CN') : '—');
+      const issue = (s) =>
+        !['ok', 'expected_failure', 'completed', 'accepted', 'allowed-once', 'running', 'paused'].includes(s.status);
+      const tone = (s) =>
+        ['expected_failure', 'running', 'paused'].includes(s.status) ? 'neutral' : issue(s) ? 'bad' : 'good';
+      const text = (id, t) => (el(id).textContent = t);
+      const kv = (k, v) => '<div class="kv"><span>' + k + '</span><b>' + v + '</b></div>';
+      const dot = (k) => '<i class="dot" style="--c:' + (roles[k] || groups[k])[1] + '"></i>';
+      let which = 'current',
+        t,
+        attempt = 0,
+        selected = -1,
+        filtered = [];
+      function buttons(id, items, active, cb) {
+        const box = el(id);
+        box.replaceChildren();
+        box.className = items.length > 1 ? 'tabs' : '';
+        if (items.length < 2) return;
+        for (const [key, title] of items) {
+          const b = document.createElement('button');
+          b.textContent = title;
+          b.setAttribute('aria-pressed', key === active);
+          b.onclick = () => cb(key);
+          box.append(b);
+        }
+      }
+      function show(key) {
+        which = key;
+        t = data[key];
+        const job = t.kind === 'job';
+        if (job) {
+          // Include each checkpoint in the event list even when it produced no SDK spans.
+          const runs = t.attempts.map((a) => ({ ...a, attempt: a.number, kind: 'role' }));
+          t = { ...t, spans: [...runs, ...t.spans].sort((a, b) => a.start_ms - b.start_ms) };
+        }
+        text('flowTitle', job ? '角色记录' : '轮次结果');
+        text('roundLabel', job ? '序号' : '轮次');
+        el('flow').classList.toggle('job', job);
+        el('type').innerHTML =
+          '<option value="all">全部类型</option>' +
+          (job ? '<option value="role">角色</option>' : '') +
+          Object.entries(groups)
+            .filter(([k]) => !job || t.spans.some((s) => s.kind === k))
+            .map(([k, v]) => '<option value="' + k + '">' + v[0] + '</option>')
+            .join('');
+        attempt = 0;
+        selected = -1;
+        const ref = data.baseline && which === 'current' ? data.baseline : null;
+        buttons(
+          'sets',
+          data.baseline
+            ? [
+                ['current', '本次运行'],
+                ['baseline', '对照运行'],
+              ]
+            : [],
+          key,
+          show,
+        );
+        text(
+          'title',
+          { job: '并行审阅轨迹', chat: '会话执行轨迹', demo: '修复执行轨迹', repair: '项目修复轨迹' }[t.kind],
+        );
+        text('status', job && t.status === 'completed' ? '审阅完成' : statuses[t.status] || t.status);
+        el('status').className = 'pill ' + tone(t);
+        text(
+          'sub',
+          {
+            demo: '本地脚本演示',
+            chat: '交互会话 · 已排除两次操作间的空闲',
+            repair: 'Python 项目修复',
+            job: '只读任务 · 已排除暂停时间',
+          }[t.kind] +
+            '　/　' +
+            t.attempts.length +
+            (job ? ' 次执行　/　' : ' 轮　/　') +
+            t.summary.steps +
+            ' 个步骤　/　' +
+            t.summary.messages +
+            ' 条模型消息',
+        );
+        const s = t.summary;
+        const metric = (name, v, unit, desc, other) =>
+          '<div class="kpi"><p>' +
+          name +
+          '</p><strong>' +
+          v +
+          '<small>' +
+          unit +
+          '</small></strong><small>' +
+          (ref ? '对照　' + other : desc) +
+          '</small></div>';
+        const r = ref?.summary;
+        el('stats').innerHTML =
+          metric(
+            job || t.kind === 'chat' ? '活跃时间' : '总耗时',
+            (t.duration_ms / 1000).toFixed(2),
+            's',
+            job ? '并行区间只计一次' : t.kind === 'chat' ? '模型轮次和宿主测试' : '含宿主验收与审批',
+            ms(ref?.duration_ms),
+          ) +
+          metric('模型区间', num(s.model_ms), 'ms', s.messages + ' 条消息', ms(r?.model_ms)) +
+          metric(
+            '工具请求',
+            s.tool_calls,
+            '次',
+            s.tool_errors + ' 次工具错误',
+            num(r?.tool_calls) + ' 次',
+          ) +
+          (job
+            ? metric('并行时长', num(s.parallel_ms), 'ms', '源码与测试审阅重叠', ms(r?.parallel_ms))
+            : metric(
+                '审批等待',
+                num(s.approval_ms),
+                'ms',
+                s.approvals + ' 次审批 · ' + s.denied + ' 次拒绝',
+                ms(r?.approval_ms),
+              )) +
+          metric(
+            '测试耗时',
+            ms(s.pytest_ms).split(' ')[0],
+            ms(s.pytest_ms).split(' ')[1] || '',
+            t.spans.filter((x) => x.kind === 'pytest').length + ' 次 pytest',
+            ms(r?.pytest_ms),
+          ) +
+          metric(
+            '上报 Token 总量',
+            num(s.usage?.totalTokens),
+            '',
+            t.kind === 'demo' ? '脚本上报值' : '来自模型消息',
+            num(r?.usage?.totalTokens),
+          );
+        const u = s.usage || {};
+        el('usage').innerHTML =
+          [
+            ['未缓存输入', 'inputTokens'],
+            ['缓存读取', 'cacheReadTokens'],
+            ['缓存写入', 'cacheWriteTokens'],
+            ['输出', 'outputTokens'],
+            ['其中推理', 'reasoningTokens'],
+          ]
+            .map(([k, v]) => kv(k, num(u[v])))
+            .join('') + kv('估算费用', s.estimated_cost ?? '—');
+        text(
+          'rates',
+          t.kind === 'demo'
+            ? '脚本模型使用合成数据，上报的零值不代表真实模型成本。'
+            : job
+              ? '仅统计已保存的模型消息。中断的执行可能缺少用量，脚本上报的零值不代表真实成本。'
+              : '— 表示未上报或无法可靠估算。费用按用户提供的每百万 Token 单价计算。',
+        );
+        text('n', t.attempts.length + (job ? ' 次执行' : ' 轮'));
+        el('flow').replaceChildren();
+        t.attempts.forEach((a) => {
+          const b = document.createElement('button');
+          b.className = 'round';
+          b.dataset.round = a.number;
+          const retest = t.spans.find(
+            (x) => x.kind === 'pytest' && x.name === (job ? 'before' : 'after') && x.attempt === a.number,
+          );
+          const desc = retest
+            ? num(retest.passed) +
+              ' 通过 · ' +
+              num(retest.failed) +
+              ' 失败' +
+              (retest.errors ? ' · ' + retest.errors + ' 错误' : '')
+            : job
+              ? '起点 ' + ms(a.start_ms) + ' · 耗时 ' + ms(a.duration_ms)
+              : a.changed == null
+                ? '未完成复测'
+                : a.changed + ' 个文件变化';
+          b.innerHTML =
+            '<b>' +
+            String(a.number).padStart(2, '0') +
+            '</b><span>' +
+            (job ? roles[a.role][0] : roundLabel(a)) +
+            '<small>' +
+            desc +
+            '</small></span><span class="pill ' +
+            tone(a) +
+            '">' +
+            (statuses[a.status] || a.status) +
+            '</span>';
+          b.onclick = () => chooseRound(attempt === a.number ? 0 : a.number);
+          el('flow').append(b);
+        });
+        const hints = {
+          checked: '交付前已检查补丁能否应用。应用前请再次核对工作区。',
+          fixture: '已通过独立验收。新增回归用例在旧代码上失败，在修复后通过。',
+          head_only: '仅对固定提交验证。当前工作区包含未提交改动。',
+          workspace_changed: '工作区发生变化，未导出补丁。',
+          patch_conflict: '补丁与当前文件冲突，未导出补丁。',
+        };
+        text(
+          'hint',
+          (job && '本任务只读。审阅完成表示已汇总结论，未修改项目或验收补丁。') ||
+            hints[t.delivery] ||
+            (t.stop_reason === 'no_progress'
+              ? '本轮没有新的有效修改，已停止重试。'
+              : t.kind === 'chat'
+                ? '会话保留本地副本。导出的草稿仍需审查。'
+                : t.status === 'approval_denied'
+                  ? '写入未获得批准，已停止修复。'
+                  : '本次运行没有交付补丁，请检查失败或中断事件。'),
+        );
+        chooseRound(0);
+      }
+      function chooseRound(i) {
+        attempt = i;
+        el('type').value = 'all';
+        el('outcome').value = 'all';
+        selected = -1;
+        buttons(
+          'rounds',
+          [[0, '全部'], ...t.attempts.map((a) => [a.number, roundLabel(a)])],
+          i,
+          chooseRound,
+        );
+        document
+          .querySelectorAll('.round')
+          .forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.round) === i));
+        renderBudgets();
+        render();
+      }
+      const measured = (s) =>
+        s.kind === 'tool' && Number.isSafeInteger(s.before_tokens) && Number.isSafeInteger(s.after_tokens);
+      const evidenceLabel = (c) => (c.review_tokens ? '证据（含方案）' : '测试证据');
+      const reviewSize = (c) => num(c.review_tokens) + (c.review_truncated ? ' 已裁剪' : ' 完整');
+      function renderBudgets() {
+        const rounds = new Map();
+        for (const s of t.spans) {
+          if (attempt && s.attempt !== attempt) continue;
+          if (s.kind !== 'context' && !measured(s)) continue;
+          if (!rounds.has(s.attempt))
+            rounds.set(s.attempt, { before: 0, after: 0, trimmed: 0, count: 0 });
+          const row = rounds.get(s.attempt);
+          if (s.kind === 'context') row.context = s;
+          else {
+            row.before += s.before_tokens;
+            row.after += s.after_tokens;
+            row.trimmed += s.trimmed === true ? 1 : 0;
+            row.count++;
+          }
+        }
+        el('budgets').hidden = !rounds.size;
+        el('budgetRows').innerHTML = Array.from(rounds, ([round, row]) => {
+          const c = row.context;
+          const fraction = c?.attachment_tokens / c?.budget;
+          const meter = Number.isFinite(fraction)
+            ? `<progress aria-label="附件预算使用比例" value="${fraction}"></progress>`
+            : '';
+          const plan = c?.review_tokens ? ' · 其中方案 ' + reviewSize(c) : '';
+          const breakdown = c
+            ? `${evidenceLabel(c)} ${num(c.evidence_tokens)}${plan} · 项目笔记 ${num(c.memory_tokens)}（${num(c.memory_count)} 条）`
+            : '';
+          const cap = c?.tool_budget == null ? '' : c.tool_budget ? ' · 单次上限 ' + num(c.tool_budget) : ' · 未启用裁剪';
+          const tool = row.count ? `${num(row.before)} → ${num(row.after)}` : '—';
+          return `<div class="budget">
+            <h3>${t.kind === 'job' ? roundLabel(t.attempts[round - 1]) : '第 ' + num(round) + ' 轮'}</h3>
+            <div><p>本轮提示词</p><b>${num(c?.prompt_tokens)}</b></div>
+            <div><p>附件 / 预算</p><b>${num(c?.attachment_tokens)} / ${num(c?.budget)}</b>
+              ${meter}<small>${breakdown}</small></div>
+            <div><p>工具输出 · 裁剪前 → 后</p><b>${tool}</b>
+              <small>${row.count ? `共 ${num(row.count)} 次，裁剪 ${num(row.trimmed)} 次` : '未记录'}${cap}</small></div>
+          </div>`;
+        }).join('');
+      }
+      function union(rows) {
+        if (!rows.length || rows.some((r) => r.duration_ms == null)) return null;
+        let end = 0,
+          total = 0;
+        for (const r of rows) {
+          let right = r.start_ms + r.duration_ms;
+          total += Math.max(0, right - Math.max(end, r.start_ms));
+          end = Math.max(end, right);
+        }
+        return total;
+      }
+      function render() {
+        const rows = t.spans
+          .map((x, i) => ({ ...x, i }))
+          .filter((x) => !attempt || x.attempt === attempt);
+        let begin = attempt && rows.length ? rows[0].start_ms : 0,
+          end = attempt
+            ? rows.reduce((m, s) => Math.max(m, s.start_ms + (s.duration_ms || 0)), begin)
+            : t.duration_ms;
+        const width = Math.max(1, end - begin);
+        let html =
+          '<div class="axis">' +
+          [0, 1, 2, 3, 4]
+            .map(
+              (i) =>
+                '<span style="left:' +
+                i * 25 +
+                '%">' +
+                ms(Math.round(begin + (width * i) / 4)) +
+                '</span>',
+            )
+            .join('') +
+          '</div>';
+        const job = t.kind === 'job';
+        text(
+          'chartNote',
+          job && !attempt
+            ? '各角色共用同一时间轴。源码与测试审阅可以并行。斜纹表示失败、中断或取消。选择角色标签查看内部事件。'
+            : chartNote,
+        );
+        const lanes = job ? (attempt ? { ...roles, ...groups } : roles) : groups;
+        for (const [k, [title, color]] of Object.entries(lanes)) {
+          const cat = rows.filter((r) => (r.role || r.kind) === k);
+          if ((job || k === 'context') && !cat.length) continue;
+          const bars = cat
+            .map(
+              (r) =>
+                '<button class="bar ' +
+                (issue(r) ? 'alert' : '') +
+                '" data-id="' +
+                r.i +
+                '" title="' +
+                label(r) +
+                ' · ' +
+                ms(r.duration_ms) +
+                '" aria-label="' +
+                label(r) +
+                ' ' +
+                ms(r.duration_ms) +
+                '" style="--c:' +
+                color +
+                ';left:min(calc(100% - 4px),' +
+                (100 * (r.start_ms - begin)) / width +
+                '%);width:' +
+                (100 * (r.duration_ms || 0)) / width +
+                '%"></button>',
+            )
+            .join('');
+          html +=
+            '<div class="lane"><div class="leg">' +
+            dot(k) +
+            title +
+            '</div><div class="rail">' +
+            bars +
+            '</div><div class="number">' +
+            ms(union(cat)) +
+            '</div></div>';
+        }
+        el('chart').innerHTML = job && !rows.length ? '<p>尚无执行记录</p>' : html;
+        const type = el('type').value;
+        filtered = rows.filter(
+          (r) => (type === 'all' || r.kind === type) && (el('outcome').value === 'all' || issue(r)),
+        );
+        text('count', ' / ' + filtered.length);
+        el('list').innerHTML =
+          filtered
+            .map(
+              (r) =>
+                '<button class="item" data-id="' +
+                r.i +
+                '"><span class="mono">' +
+                (r.attempt || '—') +
+                '</span><span class="leg">' +
+                dot(r.role || r.kind) +
+                label(r) +
+                '</span><span class="' +
+                (issue(r) ? 'warn' : tone(r) === 'neutral' ? 'muted' : 'ok') +
+                '">' +
+                (statuses[r.status] || r.status) +
+                '</span><span class="mono">' +
+                ms(r.start_ms) +
+                '</span><span class="mono">' +
+                ms(r.duration_ms) +
+                '</span></button>',
+            )
+            .join('') || '<p class="panel">没有符合条件的事件</p>';
+        if (!filtered.some((r) => r.i === selected))
+          selected =
+            (filtered.find(issue) || filtered.find((r) => r.kind === 'tool') || filtered[0])?.i ?? -1;
+        select(selected);
+      }
+      function select(id) {
+        selected = id;
+        const s = t.spans[id];
+        document.querySelectorAll('[data-id]').forEach((b) => {
+          const match = Number(b.dataset.id) === id;
+          b.classList.toggle('focus', match);
+          b.setAttribute('aria-pressed', match);
+        });
+        if (!s) {
+          el('detail').innerHTML = '<h2>事件详情</h2><p>点选上方时间线的色块</p>';
+          return;
+        }
+        let block =
+          '<div class="row"><h2>事件详情</h2><span class="pill ' +
+          tone(s) +
+          '">' +
+          (statuses[s.status] || s.status) +
+          '</span></div><h3 class="leg">' +
+          dot(s.role || s.kind) +
+          label(s) +
+          '</h3>';
+        block += kv('起点 / 耗时', ms(s.start_ms) + ' / ' + ms(s.duration_ms));
+        if (t.kind === 'job') {
+          if (!s.role) block += kv('所属执行', roundLabel(t.attempts[s.attempt - 1]));
+          if (s.step != null) block += kv('步骤', s.step);
+        } else if (s.attempt) block += kv('轮次 / 步骤', s.attempt + ' / ' + (s.step ?? '—'));
+        if (s.tool_id) block += kv('轮内工具序号', '#' + s.tool_id);
+        if (s.kind === 'context')
+          block +=
+            kv('本轮提示词（估算 Token）', num(s.prompt_tokens)) +
+            kv('附件 / 预算', num(s.attachment_tokens) + ' / ' + num(s.budget)) +
+            kv(evidenceLabel(s), num(s.evidence_tokens)) +
+            (s.review_tokens ? kv('其中方案', reviewSize(s)) : '') +
+            kv('项目笔记（' + num(s.memory_count) + ' 条）', num(s.memory_tokens));
+        if (measured(s))
+          block +=
+            kv('工具输出（估算 Token）', num(s.before_tokens) + ' → ' + num(s.after_tokens)) +
+            kv('裁剪状态', s.trimmed ? '已裁剪' : '未裁剪');
+        if (s.kind === 'pytest')
+          block +=
+            kv('通过 / 失败', num(s.passed) + ' / ' + num(s.failed)) +
+            kv('错误 / 跳过', num(s.errors) + ' / ' + num(s.skipped));
+        if (s.kind === 'model') block += kv('本条消息 Token', num(s.usage?.totalTokens));
+        const notes = {
+          role: {
+            baseline: '宿主运行原有测试。基线执行完成时，测试本身仍可能存在失败用例。',
+            source: '在隔离副本中只读检查源码，记录潜在原因。',
+            tests: '在隔离副本中只读检查测试，记录覆盖情况和验证建议。',
+            lead: '汇总源码和测试审阅结果，生成待核对的建议。此步骤不执行补丁验收。',
+          }[s.role],
+          context: '标记本轮提示词的提交时点。证据与笔记分别估算，合并后的附件总量可能略有差异。',
+          agent: '此区间包括运行时准备、模型步骤和工具等待。',
+          runtime: '仅记录运行时启动、恢复或复用的准备阶段。',
+          step: '步骤可能包含多个并行工具，分段耗时不能直接相加。',
+          tool: '从收到工具请求到收到结果，可能包含审批等待。',
+          model:
+            '从步骤开始或上次尝试结算到本次模型事件，包含上下文准备或退避。不能单独推断 HTTP 延迟。',
+          approval: '宿主等待审批决定的时间，可能与工具请求区间重叠。',
+          pytest: '宿主在独立副本执行 pytest，包含环境准备和结果读取。',
+          host: '宿主侧处理时间。',
+        };
+        const note =
+          s.name === 'dispatch'
+            ? s.dispatch_parts
+              ? '就绪至 SDK 调用 ' + Number(s.dispatch_parts.queue_ms) + ' ms，调用至收到 turn/start ' + Number(s.dispatch_parts.admission_ms) + ' ms，收到 turn/start 至 step/start ' + Number(s.dispatch_parts.pre_step_ms) + ' ms。按宿主观察时间计算，包含通知排队。'
+              : '运行时就绪到收到首个步骤事件的间隔。缺少分段时间。'
+            : notes[s.kind];
+        el('detail').innerHTML = block + '<p>' + note + '</p>';
+      }
+      for (const k of ['type', 'outcome']) el(k).onchange = render;
+      el('list').onclick = (e) => {
+        const b = e.target.closest('button');
+        if (b) select(Number(b.dataset.id));
+      };
+      el('chart').onclick = (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        const id = Number(b.dataset.id);
+        if (!filtered.some((r) => r.i === id)) {
+          el('type').value = 'all';
+          el('outcome').value = 'all';
+          render();
+        }
+        select(id);
+        const row = el('list').querySelector('[data-id="' + id + '"]');
+        if (row) el('list').scrollTop = row.offsetTop - el('list').offsetTop - 56;
+      };
+      show('current');
+    </script>
+  </body>
+</html>

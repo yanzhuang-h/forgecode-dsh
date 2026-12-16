@@ -13,7 +13,7 @@ from xml.etree import ElementTree as ET
 from .preview import head_tail, preview
 
 
-def _pytest(work: Path, suite: Path, xml: Path, log: Path, timeout: float) -> int:
+def _pytest(work: Path, suite: Path, xml: Path, log: Path, timeout: float, src_layout: bool) -> int:
     env = {
         "HOME": str(work.parent),
         "TMPDIR": str(work.parent),
@@ -22,6 +22,10 @@ def _pytest(work: Path, suite: Path, xml: Path, log: Path, timeout: float) -> in
         "PYTHONUTF8": "1",
         "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
     }
+    # Pytest otherwise walks up through TMPDIR and can inherit unrelated configuration.
+    # Resolve the sole supported import path relative to this host-owned config.
+    config = work.parent / "pytest.ini"
+    config.write_text("[pytest]\n" + ("pythonpath = work/src\n" if src_layout else ""), "utf-8")
     cmd = [
         sys.executable,
         "-B",
@@ -30,8 +34,10 @@ def _pytest(work: Path, suite: Path, xml: Path, log: Path, timeout: float) -> in
         "-q",
         "-p",
         "no:cacheprovider",
-        "-o",
-        "addopts=",
+        "-c",
+        str(config),
+        f"--rootdir={work}",
+        f"--confcutdir={work.parent}",
         f"--junitxml={xml}",
         str(suite),
     ]
@@ -49,12 +55,17 @@ def _pytest(work: Path, suite: Path, xml: Path, log: Path, timeout: float) -> in
     ):
         try:
             return proc.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            if os.name == "posix":
-                os.killpg(proc.pid, signal.SIGKILL)
-            else:
-                proc.kill()
+        except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+            try:
+                if os.name == "posix":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+            except ProcessLookupError:
+                pass
             proc.wait()
+            if isinstance(exc, KeyboardInterrupt):
+                raise
             output.write(f"\npytest timed out after {timeout}s\n".encode())
             return 124
 
@@ -66,6 +77,7 @@ def run_tests(
     *,
     external: Path | None = None,
     selection: str | None = None,
+    src_layout: bool = False,
     timeout: float = 30,
     budget: int = 1500,
     strategy: str = "pytest",
@@ -102,7 +114,7 @@ def run_tests(
             else:
                 shutil.copytree(external, suite, ignore=ignore)
         report = root / "report.xml"
-        code = _pytest(work, suite, report, log, timeout)
+        code = _pytest(work, suite, report, log, timeout, src_layout)
         try:
             tree = ET.parse(report)
         except (FileNotFoundError, ET.ParseError):

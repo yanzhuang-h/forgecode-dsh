@@ -93,3 +93,21 @@ def test_timeout_kills_group_and_replaces_stale_report(tmp_path, monkeypatch):
     assert result["exit_code"] == 124 and result["ids"] == []
     assert "timed out" in result["preview"]
     assert ET.parse(artifacts / "slow.xml").getroot().get("errors") == "1"
+
+
+def test_pytest_is_independent_of_tmpdir_ancestors(tmp_path, monkeypatch):
+    """Different random temp names must never become part of a test ID."""
+    import tempfile
+
+    parent = tmp_path / "outer project"
+    parent.mkdir()
+    (parent / "pytest.ini").write_text("[pytest]\npython_functions = ignored_*\n")
+    (parent / "conftest.py").write_text("raise AssertionError('external conftest loaded')\n")
+    monkeypatch.setattr(tempfile, "tempdir", str(parent))
+    project = tmp_path / "project"
+    (project / "tests").mkdir(parents=True)
+    (project / "tests/test_case.py").write_text("def test_ok(): pass\n")
+    for stage in ("before", "after"):
+        result = run_tests(project, tmp_path / "artifacts", stage)
+        assert result["exit_code"] == 0
+        assert result["ids"] == ["tests.test_case::test_ok"]

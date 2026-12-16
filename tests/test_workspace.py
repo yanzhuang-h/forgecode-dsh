@@ -159,3 +159,143 @@ def test_total_limits_on_export_and_review(paths, count, size):
         prepare_chat(repo, root)
     with pytest.raises(ValueError, match="250"):
         chat_files(source)
+
+
+def test_chat_src_import_setting_survives_resume_without_the_original(paths, monkeypatch):
+    import json
+
+    from forgecode_dsh import chat
+
+    repo, state = paths
+    (repo / "src").mkdir()
+    (repo / "tests").mkdir()
+    (repo / "src/fc_base.py").write_text("value = 1\n")
+    (repo / "tests/test_base.py").write_text(
+        "from fc_base import value\ndef test_base(): assert value == 2\n"
+    )
+    config = repo / "pyproject.toml"
+    config.write_text('[tool.pytest.ini_options]\npythonpath = ["src"]\naddopts = "-k ignore"\n')
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "Synthetic src project")
+    config.write_text("ignored local change")
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    commands = iter([":quit", ":test", "y", ":quit"])
+    monkeypatch.setattr("builtins.input", lambda _: next(commands))
+    assert chat.chat(repo) == 0
+    (root,) = (state / "forgecode-dsh").iterdir()
+    assert not (root / "b/pyproject.toml").exists()
+    repo.rename(repo.with_name("moved"))
+    assert chat.chat(resume=root.name) == 0
+    session = json.loads((root / "session.json").read_text())
+    assert session["src_layout"] is True
+    assert "1 failed" in session["check"]["summary"]
+    assert "0 errors" in session["check"]["summary"]
+
+
+def test_working_tree_uses_disk_bytes_only_for_eligible_head_paths(paths):
+    repo, root = paths
+    for name in ("main.py", "ui.ts", "api-key.py", ".hidden.py"):
+        (repo / name).write_text("committed\n")
+    (repo / ".gitignore").write_text("ignored.py\n")
+    (repo / "binary.py").write_bytes(b"\x00")
+    (repo / "large.py").write_bytes(b"x" * (MAX_FILE_BYTES + 1))
+    (repo / "link.py").symlink_to("main.py")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "Tracked files")
+    for name in ("main.py", "ui.ts", "added.py"):
+        (repo / name).write_text("staged\n")
+    _git(repo, "add", ".")
+    (repo / "link.py").unlink()
+    for name in ("link.py", "binary.py", "large.py", "ignored.py", "other.py", "main.py"):
+        (repo / name).write_text("disk\n")
+    (repo / "main.py").chmod(0o755)
+
+    assert prepare_chat(repo, root, working_tree=True) == _git(repo, "rev-parse", "HEAD")
+    for folder in (root / "a", root / "b"):
+        assert chat_files(folder) == ["main.py", "ui.ts"]
+        assert (folder / "main.py").read_text() == "disk\n"
+        assert (folder / "main.py").stat().st_mode & 0o111
+        assert (folder / "ui.ts").read_text() == "staged\n"
+    (root / "b/main.py").write_text("proposal\n")
+    patch = make_patch(root)
+    assert b"-disk\n+proposal" in patch and b"committed" not in patch
+    assert (repo / "main.py").read_text() == "disk\n"
+    assert _git(repo, "show", ":main.py") == "staged"
+
+
+@pytest.mark.parametrize(
+    "kind", ["symlink", "ancestor", "hardlink", "removed", "untracked", "binary", "oversized"]
+)
+def test_working_tree_rejects_invalid_replacements_before_persisting(paths, kind):
+    repo, root = paths
+    (repo / "src").mkdir()
+    source = repo / "src/main.py"
+    source.write_text("committed")
+    (repo / "README.md").write_text("committed")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "Valid source")
+    (repo / "README.md").write_text("private change")
+    outside = repo.parent / "main.py"
+    outside.write_text("outside")
+    if kind == "untracked":
+        _git(repo, "rm", "--cached", "src/main.py")
+    else:
+        source.unlink()
+        if kind == "symlink":
+            source.symlink_to(outside)
+        elif kind == "ancestor":
+            source.parent.rmdir()
+            source.parent.symlink_to(outside.parent)
+        elif kind == "hardlink":
+            source.hardlink_to(outside)
+        elif kind == "binary":
+            source.write_bytes(b"\x00")
+        elif kind == "oversized":
+            source.write_bytes(b"x" * (MAX_FILE_BYTES + 1))
+    with pytest.raises(ValueError):
+        prepare_chat(repo, root, working_tree=True)
+    assert not list((root / "a").rglob("*"))
+    assert not (root / "b").exists()
+
+
+def test_working_tree_enforces_total_size_on_local_data(paths):
+    repo, root = paths
+    files = [repo / f"module{i}.py" for i in range(17)]
+    for path in files:
+        path.write_text("# small")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "Small project")
+    for path in files:
+        path.write_bytes(b"x" * MAX_FILE_BYTES)
+    with pytest.raises(ValueError, match="4 MiB"):
+        prepare_chat(repo, root, working_tree=True)
+
+
+@pytest.mark.parametrize("working_tree", [False, True])
+def test_chat_snapshot_notice_and_resume_without_repo(paths, monkeypatch, capsys, working_tree):
+    import json
+
+    from forgecode_dsh import chat
+
+    repo, state = paths
+    (repo / "main.py").write_text("committed")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "Initial")
+    (repo / "main.py").write_text("disk")
+    (repo / "other.py").write_text("untracked")
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    monkeypatch.setattr("builtins.input", lambda _: ":quit")
+    assert chat.chat(repo, working_tree=working_tree) == 0
+    (root,) = (state / "forgecode-dsh").iterdir()
+    session = json.loads((root / "session.json").read_text())
+    assert session["working_tree"] is working_tree
+    assert session["tracked_changes"] == session["untracked"] == 1
+    assert (root / "b/main.py").read_text() == ("disk" if working_tree else "committed")
+    assert not (root / "b/other.py").exists()
+    repo.rename(repo.with_name("moved"))
+    assert chat.chat(resume=root.name) == 0
+    output = capsys.readouterr().out
+    label = "Working tree snapshot" if working_tree else "Committed HEAD snapshot"
+    assert output.count(label) == 2
+    assert output.count("tracked changes=1 | untracked=1") == 2
+    assert "other.py" not in output

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "forgecode-dsh"
-version = "0.2.1"
+version = "1.0.0"
 description = "A resumable terminal coding assistant with test-driven Python repair on DeepSeek Harness"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -14,6 +14,11 @@ dependencies = [
   "pytest>=8.4,<10",
 ]
 
+[project.urls]
+Repository = "https://github.com/yanzhuang-h/forgecode-dsh"
+Issues = "https://github.com/yanzhuang-h/forgecode-dsh/issues"
+Changelog = "https://github.com/yanzhuang-h/forgecode-dsh/blob/main/CHANGELOG.md"
+
 [project.scripts]
 forgecode-dsh = "forgecode_dsh.cli:main"
 
@@ -21,10 +26,13 @@ forgecode-dsh = "forgecode_dsh.cli:main"
 packages = ["src/forgecode_dsh"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "scripts/benchmark_chat.py", "docs", "README.md", "LICENSE", "pyproject.toml"]
+include = ["src", "tests", "scripts/eval_live.sh", "scripts/check_upgrade.py", "CHANGELOG.md", "CONTRIBUTING.md", "scripts/benchmark_dispatch.py", "scripts/benchmark_skills.py", "scripts/benchmark_report_dns.py", "scripts/benchmark_native_cache.py", "scripts/benchmark_chat.py", "scripts/benchmark_context.py", "docs", "README.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Release passed fixtures during teardown, including long integration suites.
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 1
 markers = ["integration: launches the real dsh runtime with a local model endpoint"]
 
 [tool.ruff]

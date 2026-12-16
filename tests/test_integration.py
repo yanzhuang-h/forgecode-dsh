@@ -107,3 +107,141 @@ def test_manual_approval_in_terminal(tmp_path):
     assert report["status"] == "approval_denied"
     assert report["after"]["passed"] == 3
     assert not (out / "changes.patch").exists()
+
+
+def test_two_turn_working_tree_repair_over_local_messages(tmp_path, monkeypatch, capsys):
+    """Exercise the live CLI path on local edits without provider access or a real key."""
+    import io
+
+    from forgecode_dsh import runtime
+    from forgecode_dsh.cli import main
+
+    repo = tmp_path / "shop"
+    (repo / "src").mkdir(parents=True)
+    (repo / "tests").mkdir()
+    (repo / "pyproject.toml").write_text('[tool.pytest.ini_options]\npythonpath = ["src"]\n')
+    (repo / "src/unit.py").write_text("def gross(n, price):\n    return n * price\n")
+    (repo / "src/cart.py").write_text(
+        "from unit import gross\n\ndef total(n, price):\n    return max(0, gross(n, price))\n"
+    )
+    (repo / "tests/test_cart.py").write_text(
+        "from cart import total\ndef test_amount(): assert total(2, 3) == 6\n"
+        "def test_negative(): assert total(-1, 7) == 0\n"
+    )
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-c", "user.email=shop@example.org", "-c", "user.name=Fixture", *args], cwd=repo
+        )
+
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "Good baseline")
+    (repo / "src/unit.py").write_text("# local note\ndef gross(n, price):\n    return n + price\n")
+    (repo / "src/cart.py").write_text(
+        "from unit import gross\n\ndef total(n, price):\n    return gross(n, price)\n"
+    )
+    (repo / "untracked.py").write_text("private-untracked-sentinel\n")
+    before = git("diff")
+    assert b"local note" in before
+    new_test = "tests/test_forgecode_regression.py"
+    steps = {
+        0: ("read", {"file_path": "src/unit.py"}),
+        1: (
+            "edit",
+            {"file_path": "src/unit.py", "old_string": "n + price", "new_string": "n * price"},
+        ),
+        2: (
+            "write",
+            {
+                "file_path": new_test,
+                "content": "from cart import total\ndef test_bulk(): assert total(4, 5) == 20\n",
+            },
+        ),
+        3: ("read", {"file_path": "src/cart.py"}),
+        4: (
+            "edit",
+            {
+                "file_path": "src/cart.py",
+                "old_string": "return gross(n, price)",
+                "new_string": "return max(0, gross(n, price))",
+            },
+        ),
+    }
+    history = []
+
+    def reply(messages):
+        history.append(json.dumps(messages))
+        prompts, results = fixture._history(messages)
+        index = len(results)
+        if index == 3 and len(prompts) == 1:
+            return {"type": "text", "text": "Check the first edit."}
+        if index not in steps:
+            return {"type": "text", "text": "Ready for verification."}
+        tool, args = steps[index]
+        if tool != "read":
+            args.update(sandbox_permissions="workspace-write", justification="Fix cart totals.")
+        return {"type": "tool_use", "name": tool, "id": f"cart-{index}", "input": args}
+
+    original = runtime.DeepSeekHarness
+    launches = []
+
+    def local_harness(**kwargs):
+        launches.append(kwargs["cwd"])
+        kwargs.update(base_url=url, api_key="local-only")
+        return original(**kwargs)
+
+    # Local terminal input gives one answer per approval. Keep _decide and dsh real.
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(runtime.sys, "stdin", Terminal("y\ny\ny\n"))
+    original_select = runtime.select.select
+
+    def ready(inputs, *args):
+        if inputs == [runtime.sys.stdin]:
+            return inputs, [], []
+        return original_select(inputs, *args)
+
+    monkeypatch.setattr(runtime.select, "select", ready)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "synthetic-only")
+    monkeypatch.setattr(fixture, "_next_block", reply)
+    monkeypatch.setattr(runtime, "DeepSeekHarness", local_harness)
+    out = tmp_path / "evidence"
+    with fixture.scripted_model() as url:
+        code = main(
+            [
+                "repair",
+                str(repo),
+                "--task",
+                "Fix cart totals",
+                "--working-tree",
+                "--send-to-deepseek",
+                "--max-attempts",
+                "2",
+                "--json",
+                "--out",
+                str(out),
+            ]
+        )
+    stdout, stderr = capsys.readouterr()
+    report = json.loads(stdout)
+    assert code == 0, (report["status"], stderr)
+    assert len(launches) == 1 and stderr.count("Approve this change once?") == 3
+    assert report["delivery"] == "checked" and report["workspace"]["working_tree"]
+    assert report["workspace"]["tracked_changes"] == 2 and report["workspace"]["untracked"] == 1
+    assert report["before"]["failed"] == 2
+    assert report["attempts"][0]["after"]["failed"] == 1
+    assert report["after"]["passed"] == 3
+    assert report["regression_before"]["failed"] == report["regression_after"]["passed"] == 1
+    assert "ForgeCode host verification for attempt 1" in history[-1]
+    assert "private-untracked-sentinel" not in "".join(history)
+    assert "synthetic-only" not in (out / "report.json").read_text()
+    assert git("diff") == before and not (repo / new_test).exists()
+    patch = out / "changes.patch"
+    git("apply", "--check", patch)
+    git("apply", patch)
+    assert (repo / "src/unit.py").read_text().startswith("# local note\n")
+    validated = run_tests(repo, tmp_path / "post_apply", "cart", src_layout=True)
+    assert validated["passed"] == 3 and validated["exit_code"] == 0

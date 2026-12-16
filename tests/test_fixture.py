@@ -9,7 +9,15 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from forgecode_dsh.fixture import NEW_TEST, REASONS, TARGET, create_fixture, scripted_model
+from forgecode_dsh.checks import run_tests as host_tests
+from forgecode_dsh.fixture import (
+    NEW_TEST,
+    REASONS,
+    TARGET,
+    _next_block,
+    create_fixture,
+    scripted_model,
+)
 
 
 def request(url, results):
@@ -89,3 +97,51 @@ def test_denial_and_retry():
 def test_require_separate_acceptance(tmp_path):
     with pytest.raises(ValueError):
         create_fixture(tmp_path, tmp_path)
+
+
+def test_retry_requires_new_host_evidence_after_first_attempt(tmp_path):
+    project, acceptance = tmp_path / "work", tmp_path / "acceptance"
+    project.mkdir()
+    acceptance.mkdir()
+    create_fixture(project, acceptance)
+    source = project / TARGET
+    test = project / NEW_TEST
+    first = {
+        "role": "user",
+        "content": [{"type": "text", "text": "ForgeCode demo scenario: retry"}],
+    }
+    messages = [first]
+
+    def apply_step(call_id):
+        block = _next_block(messages)
+        assert block["id"] == call_id and block == _next_block(messages)
+        args = block["input"]
+        if block["name"] == "edit":
+            assert args["justification"] == REASONS["edit"] and args["file_path"] == TARGET
+            text = source.read_text()
+            assert text.count(args["old_string"]) == 1
+            source.write_text(text.replace(args["old_string"], args["new_string"]))
+        if block["name"] == "write":
+            assert args["file_path"] == NEW_TEST
+            test.write_text(args["content"])
+        result = {"type": "tool_result", "tool_use_id": call_id, "content": "ok"}
+        messages.append({"role": "user", "content": [result]})
+
+    for call_id in ("glob-1", "read-1", "edit-1", "write-1"):
+        apply_step(call_id)
+    assert _next_block(messages)["type"] == "text"
+    regression = test.read_bytes()
+    red = host_tests(project, tmp_path / "out", "first")
+    assert (red["failed"], red["passed"], red["errors"]) == (1, 3, 0)
+    marker = "ForgeCode host verification for attempt 1"
+    feedback = {"role": "user", "content": marker + "\n" + red["preview"]}
+    assert _next_block([*messages, {"role": "user", "content": marker}])["type"] == "text"
+    assert _next_block([*messages, {**feedback, "role": "assistant"}])["type"] == "text"
+    assert _next_block([first, feedback, *messages[1:]])["type"] == "text"
+    messages.append(feedback)
+    apply_step("read-2")
+    apply_step("edit-2")
+    assert _next_block(messages)["type"] == "text"
+    assert test.read_bytes() == regression
+    green = host_tests(project, tmp_path / "out", "second")
+    assert (green["exit_code"], green["passed"]) == (0, 4)
